@@ -397,5 +397,39 @@ Runtime smoke check:
 - Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
 - Launch smoke: alive/responding after 3s on Menu page, title `"坦克大战"`, closed gracefully → exit `0`.
 
+## Step 4B — True Circle-vs-AABB Bullet Collision (Wall-Corner Clip / False Backfire Fix)
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `469a190` — "Step 4A-2: add Feast mode UI, sanity HUD, and draft overlay" (local only).
+- **Status:** Builds, tests pass, deploys, and smoke-launches.
+- **Scope:** `src/core/Bullet.{h,cpp}` and `tests/core_tests.cpp` only; `src/ui/`, `src/render/`, `CMakeLists.txt` untouched; not committed or pushed.
+
+### Geometry inspected
+
+- `tankRadius = 16`, `tankBarrelLength = 24`, `bulletRadius = 4`, `mazeWallThickness = 8`, `bulletSpeed = 320`.
+- `drawTank` barrel: centerline 24 world px, pen width `max(2, radius*0.32)` ≈ 5.12 px.
+- Previous `Bullet::step`, `computeMuzzleSpawn`, and `isMuzzleBlocked` used an expanded-AABB point test (`wall ± bulletRadius` square), so an expanded square corner could intercept a barrel/bullet path that clears the true rounded corner.
+
+### Fix
+
+- `src/core/Bullet.cpp` — replaced expanded-AABB helpers with:
+  - `segmentIntersectsRect(a, b, rect, hitPosOut)` slab test on unexpanded wall rects.
+  - `circleVsRect(center, radius, rect, outNormal, outPenetration)` closest-point circle-vs-AABB test on unexpanded rects (unit normal from closest point; inside-rect fallback to minimum penetration axis).
+  - `Bullet::isMuzzleBlocked`: centerline segment test against unexpanded walls only; `hitPosOut` is the first wall intersection point. Skimming past a corner no longer triggers backfire.
+  - `Bullet::computeMuzzleSpawn`: samples the barrel using true circle-vs-AABB clearance (rounded corners).
+  - `Bullet::step`: advances each substep, resolves each overlapping wall via `circleVsRect`, pushes out by `penetration + 1e-7` along the contact normal, reflects with `v' = v - 2*dot(v,n)*n` only when `dot(v,n) < 0`, and counts at most one bounce per substep. Corner grazes moving away/past are pushed out without bouncing back into the shooter.
+  - `GameWorld::tryFire` was checked and left unchanged: muzzle spawn is now circle-clear of unexpanded walls, so a spawned bullet cannot overlap a square-expanded corner pocket; any later corner contact that is moving away only pushes out, never reflects back into the owner.
+- `tests/core_tests.cpp` — added `testMuzzleCornerSkimDoesNotFalseBackfire` (end-cap skim: no backfire, full muzzle spawn, zero bounces, unchanged velocity), `testFlatWallReflectionRegression` (head-on + 45° vertical/horizontal flat bounces), `testGenuineWallPenetrationStillBackfires` (centerline crossing unexpanded wall: hit point, 0 bullets, hp drops by 1).
+- `DEV_LOG.md` — this entry.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` → exit `0`.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Deploy: `windeployqt6.exe --release "build\TankBattleQt.exe"` → exit `0`.
+- Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
+- Launch smoke: alive after 3s, title `"坦克大战"`, closed → exit `0`.
+
+
 
 

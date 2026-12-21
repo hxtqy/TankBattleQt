@@ -608,6 +608,113 @@ void testBotBlocksFireWhenFacingWallInMuzzleRange()
     assert(!input.fire);
 }
 
+void testMuzzleCornerSkimDoesNotFalseBackfire()
+{
+    const GameConfig cfg;
+    // Horizontal wall 100..180 x 100..108. Tank sits right of the right
+    // end-cap and aims diagonally up-left past the top-right corner.
+    const std::vector<WallRect> walls{{100.0, 100.0, 80.0, 8.0}};
+    Tank tank;
+    tank.pos = {197.0, 111.0};
+    tank.angle = 3.9269908169872414; // 225 degrees: up-left (-X, -Y)
+
+    // A point on the barrel centerline (182.86, 96.86) lies inside the old
+    // square-expanded AABB corner (180..184 x 96..100) but is > bulletRadius
+    // from the real corner (180, 100), so the true circle clears the corner.
+    Vec2 hit;
+    assert(!Bullet::isMuzzleBlocked(tank, cfg, walls, &hit));
+
+    const Vec2 expectedMuzzle = tank.pos
+        + Vec2{std::cos(tank.angle), std::sin(tank.angle)} * cfg.tankBarrelLength;
+    const Vec2 spawn = Bullet::computeMuzzleSpawn(tank, cfg, walls);
+    assert(approx(spawn.x, expectedMuzzle.x, 1e-6));
+    assert(approx(spawn.y, expectedMuzzle.y, 1e-6));
+
+    Bullet bullet;
+    bullet.radius = cfg.bulletRadius;
+    bullet.pos = spawn;
+    bullet.vel = Vec2{std::cos(tank.angle), std::sin(tank.angle)} * cfg.bulletSpeed;
+    const Vec2 initialVel = bullet.vel;
+    bullet.step(0.05f, cfg, walls);
+    assert(bullet.alive);
+    assert(bullet.bounces == 0);
+    assert(approx(bullet.vel.x, initialVel.x, 1e-9));
+    assert(approx(bullet.vel.y, initialVel.y, 1e-9));
+    assert(bullet.pos.x < spawn.x && bullet.pos.y < spawn.y);
+    assert(approx(length(bullet.vel), cfg.bulletSpeed, 1e-6));
+}
+
+void testFlatWallReflectionRegression()
+{
+    const GameConfig cfg;
+
+    // Head-on vertical wall.
+    const std::vector<WallRect> vertical{{100.0, 0.0, 8.0, 200.0}};
+    Bullet headOn;
+    headOn.radius = cfg.bulletRadius;
+    headOn.pos = {90.0, 50.0};
+    headOn.vel = {cfg.bulletSpeed, 0.0};
+    headOn.step(0.05f, cfg, vertical);
+    assert(headOn.alive);
+    assert(headOn.bounces == 1);
+    assert(approx(headOn.vel.x, -cfg.bulletSpeed, 1e-6));
+    assert(approx(headOn.vel.y, 0.0, 1e-12));
+    assert(headOn.pos.x <= 100.0 - cfg.bulletRadius + 1e-9);
+
+    // 45-degree incidence on a vertical flat face: X flips, Y is preserved.
+    Bullet diagonalVertical;
+    diagonalVertical.radius = cfg.bulletRadius;
+    diagonalVertical.pos = {90.0, 60.0};
+    diagonalVertical.vel = {200.0, 100.0};
+    diagonalVertical.step(0.05f, cfg, vertical);
+    assert(diagonalVertical.bounces == 1);
+    assert(approx(diagonalVertical.vel.x, -200.0, 1e-6));
+    assert(approx(diagonalVertical.vel.y, 100.0, 1e-6));
+
+    // 45-degree incidence on a horizontal flat face: Y flips, X is preserved.
+    const std::vector<WallRect> horizontal{{0.0, 100.0, 200.0, 8.0}};
+    Bullet diagonalHorizontal;
+    diagonalHorizontal.radius = cfg.bulletRadius;
+    diagonalHorizontal.pos = {60.0, 90.0};
+    diagonalHorizontal.vel = {100.0, 200.0};
+    diagonalHorizontal.step(0.05f, cfg, horizontal);
+    assert(diagonalHorizontal.bounces == 1);
+    assert(approx(diagonalHorizontal.vel.x, 100.0, 1e-6));
+    assert(approx(diagonalHorizontal.vel.y, -200.0, 1e-6));
+}
+
+void testGenuineWallPenetrationStillBackfires()
+{
+    const GameConfig cfg;
+    const std::vector<WallRect> walls{{116.0, 0.0, 8.0, 200.0}};
+    Tank tank;
+    tank.pos = {100.0, 100.0};
+    tank.angle = 0.0;
+    Vec2 hit;
+    assert(Bullet::isMuzzleBlocked(tank, cfg, walls, &hit));
+    assert(approx(hit.x, 116.0, 1e-6));
+    assert(approx(hit.y, 100.0, 1e-6));
+
+    GameWorld world;
+    world.config() = oneCellConfig();
+    world.setMode(GameMode::Local2P);
+    world.resetRound(37);
+    Tank &p1 = world.tank(PlayerId::Player1);
+    Tank &p2 = world.tank(PlayerId::Player2);
+    p1.pos = {460.0, 240.0}; // barrel crosses the right border wall (x = 476..484)
+    p1.angle = 0.0;
+    p2.pos = {100.0, 400.0};
+    p2.angle = 0.0;
+
+    PlayerInput fire;
+    fire.fire = true;
+    world.step(0.05, fire, PlayerInput{});
+    assert(p1.hp == 0);
+    assert(!p1.alive);
+    assert(p1.activeBullets == 0);
+    assert(world.bullets().empty());
+}
+
 void testFeastClassicNeutrality()
 {
     GameWorld world;
@@ -954,6 +1061,9 @@ int main()
     testFiringIntoWallBackfires();
     testFiringInOpenSpaceSpawnsBullet();
     testBotBlocksFireWhenFacingWallInMuzzleRange();
+    testMuzzleCornerSkimDoesNotFalseBackfire();
+    testFlatWallReflectionRegression();
+    testGenuineWallPenetrationStillBackfires();
     testWorldVsBotDrivesP2();
     testTankDeathDropsAlive();
     testFeastClassicNeutrality();

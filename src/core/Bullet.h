@@ -22,9 +22,9 @@ struct Bullet {
                                    const GameConfig &cfg,
                                    const std::vector<WallRect> &walls);
 
-    // True when the barrel segment from the tank center to the muzzle would
-    // cross a wall (expanded by bulletRadius). When true, hitPosOut (if set)
-    // receives the approximate wall contact point.
+    // True when the barrel centerline segment (tank center to muzzle) crosses
+    // an unexpanded wall rect. Skimming past a wall corner does not count.
+    // When true, hitPosOut (if set) receives the first wall intersection point.
     static bool isMuzzleBlocked(const Tank &tank,
                                 const GameConfig &cfg,
                                 const std::vector<WallRect> &walls,
