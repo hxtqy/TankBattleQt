@@ -28,6 +28,10 @@ endif()
 add_library(TankCore STATIC
     src/core/Maze.cpp
     src/core/Maze.h
+    src/core/Tank.cpp
+    src/core/Tank.h
+    src/core/Bullet.cpp
+    src/core/Bullet.h
 )
 target_include_directories(TankCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_features(TankCore PUBLIC cxx_std_17)
