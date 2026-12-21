@@ -290,3 +290,31 @@ Runtime smoke check:
 
 - Phase 3A changes are uncommitted/unpushed pending review.
 - Menu `M` shortcut, key rebinding/conflict handling, and the new visual dialog were verified by build/smoke only, not interactively clicked through.
+
+## Phase 3B — Pure Chinese Large UI & Clickable Overlay Cards
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `e9272fb` — "Phase 3A: add M menu entry and visual keycap settings" (local only).
+- **Status:** Builds, tests pass, deploys, and smoke-launches.
+- **Scope:** UI typography/language and clickable pause/outcome cards only; `src/core/`, `tests/`, `CMakeLists.txt` untouched; no sprites/images/heavy art.
+
+### Files
+
+- `src/ui/ControlSettings.h` — added shared `keyDisplayName()` (arrows, `空格`, `回车`, `Tab`, `无`, letters/digits).
+- `src/ui/MainWindow.h` / `MainWindow.cpp` — window title `"坦克大战"`, minimum `1080x720`; menu title + 5 big buttons (`人机对战`/`双人对战`/`操作说明`/`按键设置`/`退出游戏`); dynamic `M`-shortcut badge; top strip (`返回菜单`/`按键设置`/`操作说明`, `Qt::NoFocus`); inline pure-Chinese `操作说明` dialog reading current controls.
+- `src/ui/SettingsDialog.cpp` — kept visual keycap design; all labels/suffixes/buttons/checkbox/notice pure Chinese and enlarged (`毫秒`, `发击毁`, `允许鼠标左键开火`, `有按键未绑定，将显示为「无」`); dialog `840x660`; fonts raised to `>=15px`.
+- `src/render/GameCanvas.h` / `GameCanvas.cpp` — removed old `|` instruction bar and English overlay text; tall `84px` HUD with `玩家 1`/`人机`/`玩家 2`, HP blocks, bullet slots, big scores, dynamic keycap chips, center mode badge/`VS`/`FPS … ms`; child `QFrame` pause and outcome cards with Chinese buttons and `resizeEvent` centering.
+- `DEV_LOG.md` — this entry.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` → exit `0`, no warnings.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Deploy: `windeployqt6.exe --release "build\TankBattleQt.exe"` → exit `0`.
+- Launch smoke: alive/responding after 3 s, title `"坦克大战"`, closed gracefully → exit `0`.
+- Smallest UI text size: `15px`; all buttons `>=18px` bold; main title `46px` bold; overlay headlines `36px` bold.
+
+### Known gaps
+
+- Phase 3B changes are uncommitted/unpushed pending review.
+- Visual layout, M shortcut, help dialog, and overlay button clicks were verified by build/smoke only, not interactively clicked through.

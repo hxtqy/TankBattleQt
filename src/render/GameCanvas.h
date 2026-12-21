@@ -15,9 +15,11 @@
 
 class QFocusEvent;
 class QKeyEvent;
+class QLabel;
 class QMouseEvent;
 class QPainter;
 class QPaintEvent;
+class QResizeEvent;
 
 class GameCanvas final : public QWidget
 {
@@ -39,6 +41,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void focusOutEvent(QFocusEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private slots:
     void onFrameTick();
@@ -54,7 +57,8 @@ private:
     void drawBullet(QPainter &painter, const tank::core::Bullet &bullet) const;
     void drawExplosions(QPainter &painter) const;
     void drawHud(QPainter &painter) const;
-    void drawOverlay(QPainter &painter) const;
+    void updateOverlayCards();
+    void updateOverlayGeometry();
 
     tank::core::GameWorld world_;
     QElapsedTimer frameClock_;
@@ -71,4 +75,8 @@ private:
     QPointF mazeOffset_{0.0, 0.0};
     std::uint32_t cachedMazeSeed_ = 0;
     std::vector<tank::core::WallRect> cachedWalls_;
+
+    QWidget *pauseCard_ = nullptr;
+    QWidget *outcomeCard_ = nullptr;
+    QLabel *outcomeTitle_ = nullptr;
 };

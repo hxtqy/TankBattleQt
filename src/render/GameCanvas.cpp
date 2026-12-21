@@ -4,13 +4,21 @@
 #include <QColor>
 #include <QFocusEvent>
 #include <QFont>
+#include <QFontMetrics>
+#include <QFrame>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPalette>
 #include <QPen>
 #include <QPointF>
+#include <QPushButton>
 #include <QRectF>
+#include <QResizeEvent>
 #include <QString>
+#include <QVBoxLayout>
+#include <QWidget>
 #include <QtGlobal>
 
 #include <algorithm>
@@ -37,15 +45,57 @@ const QColor kP2Body(251, 146, 60);
 const QColor kP1Bullet(186, 230, 253);
 const QColor kP2Bullet(254, 215, 170);
 const QColor kExplosion(251, 191, 36);
-const QColor kHudBackground(9, 16, 28, 240);
+const QColor kHudBackground(9, 16, 28, 242);
 const QColor kHudBorder(45, 65, 90);
 const QColor kTextPrimary(241, 245, 249);
-const QColor kTextMuted(148, 163, 184);
-const QColor kOverlay(3, 7, 18, 190);
+const QColor kTextLight(203, 213, 225);
+const QColor kOverlayDim(3, 7, 18, 155);
+const QColor kKeyChipFill(228, 225, 211);
+const QColor kKeyChipText(122, 24, 24);
+const QColor kKeyChipUnbound(110, 106, 100);
 
-constexpr double kHudHeight = 50.0;
+constexpr double kHudHeight = 84.0;
 constexpr double kMazeMargin = 16.0;
 constexpr double kPi = 3.14159265358979323846;
+
+QFont uiFont(int pixelSize, bool bold = false)
+{
+    QFont font(QStringLiteral("Microsoft YaHei UI"));
+    font.setPixelSize(pixelSize);
+    font.setBold(bold);
+    return font;
+}
+
+QFrame *createOverlayCard(QWidget *parent)
+{
+    auto *card = new QFrame(parent);
+    card->setFrameStyle(QFrame::StyledPanel | QFrame::Plain);
+    card->setLineWidth(2);
+    card->setAutoFillBackground(true);
+    QPalette palette = card->palette();
+    palette.setColor(QPalette::Window, QColor(15, 23, 38));
+    palette.setColor(QPalette::WindowText, QColor(241, 245, 249));
+    card->setPalette(palette);
+    card->hide();
+    return card;
+}
+
+QPushButton *makeOverlayButton(const QString &text, QWidget *parent)
+{
+    auto *button = new QPushButton(text, parent);
+    button->setFont(uiFont(20, true));
+    button->setMinimumHeight(48);
+    button->setMinimumWidth(220);
+    return button;
+}
+
+QLabel *makeOverlayTitle(QWidget *parent)
+{
+    auto *label = new QLabel(parent);
+    label->setAlignment(Qt::AlignCenter);
+    label->setFont(uiFont(36, true));
+    return label;
+}
 
 } // namespace
 
@@ -60,6 +110,80 @@ GameCanvas::GameCanvas(QWidget *parent)
     connect(&frameTimer_, &QTimer::timeout, this, &GameCanvas::onFrameTick);
     frameClock_.start();
     frameTimer_.start(core::TimerIntervalMs);
+
+    pauseCard_ = createOverlayCard(this);
+    auto *pauseLayout = new QVBoxLayout(pauseCard_);
+    pauseLayout->setContentsMargins(28, 24, 28, 24);
+    pauseLayout->setSpacing(14);
+
+    auto *pauseTitle = makeOverlayTitle(pauseCard_);
+    pauseTitle->setText(QStringLiteral("已暂停"));
+    pauseLayout->addWidget(pauseTitle);
+
+    auto *resumeButton = makeOverlayButton(QStringLiteral("继续游戏"), pauseCard_);
+    auto *restartButton = makeOverlayButton(QStringLiteral("重新开局"), pauseCard_);
+    auto *pauseMenuButton = makeOverlayButton(QStringLiteral("返回菜单"), pauseCard_);
+    pauseLayout->addWidget(resumeButton, 0, Qt::AlignHCenter);
+    pauseLayout->addWidget(restartButton, 0, Qt::AlignHCenter);
+    pauseLayout->addWidget(pauseMenuButton, 0, Qt::AlignHCenter);
+    pauseCard_->setMinimumWidth(380);
+
+    connect(resumeButton, &QPushButton::clicked, this, [this]() {
+        if (world_.paused()) {
+            world_.togglePause();
+        }
+        accumulatorSeconds_ = 0.0;
+        updateOverlayCards();
+        update();
+        setFocus(Qt::OtherFocusReason);
+    });
+    connect(restartButton, &QPushButton::clicked, this, [this]() {
+        if (world_.paused()) {
+            world_.togglePause();
+        }
+        world_.resetRound();
+        accumulatorSeconds_ = 0.0;
+        heldKeys_.clear();
+        mouseLeftDown_ = false;
+        updateOverlayCards();
+        update();
+        setFocus(Qt::OtherFocusReason);
+    });
+    connect(pauseMenuButton, &QPushButton::clicked, this, [this]() {
+        emit returnToMenuRequested();
+        setFocus(Qt::OtherFocusReason);
+    });
+
+    outcomeCard_ = createOverlayCard(this);
+    auto *outcomeLayout = new QVBoxLayout(outcomeCard_);
+    outcomeLayout->setContentsMargins(28, 24, 28, 24);
+    outcomeLayout->setSpacing(14);
+
+    outcomeTitle_ = makeOverlayTitle(outcomeCard_);
+    outcomeLayout->addWidget(outcomeTitle_);
+
+    auto *nextButton = makeOverlayButton(QStringLiteral("下一局"), outcomeCard_);
+    auto *outcomeMenuButton = makeOverlayButton(QStringLiteral("返回菜单"), outcomeCard_);
+    outcomeLayout->addWidget(nextButton, 0, Qt::AlignHCenter);
+    outcomeLayout->addWidget(outcomeMenuButton, 0, Qt::AlignHCenter);
+    outcomeCard_->setMinimumWidth(380);
+
+    connect(nextButton, &QPushButton::clicked, this, [this]() {
+        world_.resetRound();
+        accumulatorSeconds_ = 0.0;
+        heldKeys_.clear();
+        mouseLeftDown_ = false;
+        updateOverlayCards();
+        update();
+        setFocus(Qt::OtherFocusReason);
+    });
+    connect(outcomeMenuButton, &QPushButton::clicked, this, [this]() {
+        emit returnToMenuRequested();
+        setFocus(Qt::OtherFocusReason);
+    });
+
+    updateOverlayGeometry();
+    updateOverlayCards();
 }
 
 void GameCanvas::setMode(core::GameMode mode)
@@ -68,6 +192,7 @@ void GameCanvas::setMode(core::GameMode mode)
     heldKeys_.clear();
     mouseLeftDown_ = false;
     accumulatorSeconds_ = 0.0;
+    updateOverlayCards();
     update();
 }
 
@@ -80,6 +205,7 @@ void GameCanvas::applySettings(const ControlSettings &settings, int fireCooldown
     heldKeys_.clear();
     mouseLeftDown_ = false;
     accumulatorSeconds_ = 0.0;
+    updateOverlayCards();
     update();
 }
 
@@ -101,7 +227,10 @@ void GameCanvas::paintEvent(QPaintEvent *)
     }
     drawExplosions(painter);
     drawHud(painter);
-    drawOverlay(painter);
+
+    if (world_.paused() || world_.roundOutcome() != core::RoundOutcome::None) {
+        painter.fillRect(rect(), kOverlayDim);
+    }
 }
 
 void GameCanvas::keyPressEvent(QKeyEvent *event)
@@ -114,6 +243,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
     if (event->key() == Qt::Key_F1) {
         world_.setMode(core::GameMode::VsBot);
         accumulatorSeconds_ = 0.0;
+        updateOverlayCards();
         update();
         event->accept();
         return;
@@ -122,6 +252,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
     if (event->key() == Qt::Key_F2) {
         world_.setMode(core::GameMode::Local2P);
         accumulatorSeconds_ = 0.0;
+        updateOverlayCards();
         update();
         event->accept();
         return;
@@ -136,6 +267,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
     if (event->key() == Qt::Key_Escape) {
         world_.togglePause();
         accumulatorSeconds_ = 0.0;
+        updateOverlayCards();
         update();
         event->accept();
         return;
@@ -144,6 +276,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
     if (event->key() == Qt::Key_R) {
         world_.resetRound();
         accumulatorSeconds_ = 0.0;
+        updateOverlayCards();
         update();
         event->accept();
         return;
@@ -154,6 +287,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
         if (world_.roundOutcome() != core::RoundOutcome::None) {
             world_.resetRound();
             accumulatorSeconds_ = 0.0;
+            updateOverlayCards();
             update();
             event->accept();
             return;
@@ -205,6 +339,12 @@ void GameCanvas::focusOutEvent(QFocusEvent *event)
     QWidget::focusOutEvent(event);
 }
 
+void GameCanvas::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    updateOverlayGeometry();
+}
+
 void GameCanvas::onFrameTick()
 {
     const double rawDt = static_cast<double>(frameClock_.nsecsElapsed()) / 1000000000.0;
@@ -224,6 +364,7 @@ void GameCanvas::onFrameTick()
         }
     }
 
+    updateOverlayCards();
     update();
 }
 
@@ -260,6 +401,64 @@ void GameCanvas::stepSimulation(double fixedDt)
     const core::PlayerInput p1 = playerInput(core::PlayerId::Player1);
     const core::PlayerInput p2 = playerInput(core::PlayerId::Player2);
     world_.step(fixedDt, p1, p2);
+}
+
+void GameCanvas::updateOverlayCards()
+{
+    if (!pauseCard_ || !outcomeCard_) {
+        return;
+    }
+
+    const bool paused = world_.paused();
+    const core::RoundOutcome outcome = world_.roundOutcome();
+    const bool hasOutcome = outcome != core::RoundOutcome::None;
+
+    pauseCard_->setVisible(paused);
+    outcomeCard_->setVisible(!paused && hasOutcome);
+
+    if (!paused && hasOutcome) {
+        QString title;
+        QColor color = kTextPrimary;
+        switch (outcome) {
+        case core::RoundOutcome::Player1Wins:
+            title = QStringLiteral("玩家 1 胜");
+            color = kP1Body;
+            break;
+        case core::RoundOutcome::Player2Wins:
+            if (world_.mode() == core::GameMode::VsBot) {
+                title = QStringLiteral("人机获胜");
+            } else {
+                title = QStringLiteral("玩家 2 胜");
+            }
+            color = kP2Body;
+            break;
+        case core::RoundOutcome::Draw:
+            title = QStringLiteral("平局");
+            break;
+        case core::RoundOutcome::None:
+            break;
+        }
+        outcomeTitle_->setText(title);
+        QPalette palette = outcomeTitle_->palette();
+        palette.setColor(QPalette::WindowText, color);
+        outcomeTitle_->setPalette(palette);
+        updateOverlayGeometry();
+    }
+}
+
+void GameCanvas::updateOverlayGeometry()
+{
+    auto place = [this](QWidget *card) {
+        if (!card) {
+            return;
+        }
+        card->adjustSize();
+        const int x = (width() - card->width()) / 2;
+        const int y = (height() - card->height()) / 2;
+        card->move(x, y);
+    };
+    place(pauseCard_);
+    place(outcomeCard_);
 }
 
 bool GameCanvas::mazeCacheCurrent() const
@@ -411,119 +610,177 @@ void GameCanvas::drawExplosions(QPainter &painter) const
 
 void GameCanvas::drawHud(QPainter &painter) const
 {
+    const double w = static_cast<double>(width());
+    const double h = kHudHeight;
+
     painter.setPen(Qt::NoPen);
     painter.setBrush(kHudBackground);
-    painter.drawRect(QRectF(0.0, 0.0, static_cast<double>(width()), kHudHeight));
-
+    painter.drawRect(QRectF(0.0, 0.0, w, h));
     painter.setPen(QPen(kHudBorder, 1.0));
-    painter.drawLine(QPointF(0.0, kHudHeight),
-                     QPointF(static_cast<double>(width()), kHudHeight));
+    painter.drawLine(QPointF(0.0, h), QPointF(w, h));
 
     const core::Tank &p1 = world_.tank(core::PlayerId::Player1);
     const core::Tank &p2 = world_.tank(core::PlayerId::Player2);
-    const int maxActive = world_.config().maxActiveBullets;
     const bool vsBot = world_.mode() == core::GameMode::VsBot;
-    const QString p2Label = vsBot ? QStringLiteral("P2 BOT") : QStringLiteral("P2");
+    const int maxActive = std::max(1, world_.config().maxActiveBullets);
 
-    QFont statsFont(QStringLiteral("Consolas"));
-    statsFont.setPixelSize(12);
-    statsFont.setBold(true);
-    painter.setFont(statsFont);
+    const double margin = 14.0;
+    const double centerWidth = 220.0;
+    const double sectionWidth = std::max(220.0, (w - centerWidth) * 0.5 - margin);
+    const double leftX = margin;
+    const double rightX = w - margin - sectionWidth;
 
-    const double gap = 12.0;
-    const double fpsWidth = 200.0;
-    const double statsTop = 5.0;
-    const double statsHeight = 18.0;
-    const double columnWidth =
-        (static_cast<double>(width()) - 2.0 * gap - fpsWidth) * 0.5;
+    auto drawSection = [&](double x, const core::Tank &tank, const QString &name,
+                           const QColor &accent, bool showChips, bool isP1) {
+        const double sectionRight = x + sectionWidth;
 
-    painter.setPen(kP1Body);
-    painter.drawText(QRectF(gap, statsTop, columnWidth, statsHeight),
-                     Qt::AlignLeft | Qt::AlignVCenter,
-                     QStringLiteral("P1  HP %1/%2  AMMO %3/%4  SCORE %5")
-                         .arg(p1.hp)
-                         .arg(p1.maxHp)
-                         .arg(p1.activeBullets)
-                         .arg(maxActive)
-                         .arg(world_.scores()[0]));
+        painter.setFont(uiFont(16, true));
+        painter.setPen(accent);
+        painter.drawText(QRectF(x, 4.0, 160.0, 26.0),
+                         Qt::AlignLeft | Qt::AlignVCenter, name);
 
-    painter.setPen(kP2Body);
-    const QString p2Text =
-        p2Label
-        + QStringLiteral("  HP %1/%2  AMMO %3/%4  SCORE %5")
-              .arg(p2.hp)
-              .arg(p2.maxHp)
-              .arg(p2.activeBullets)
-              .arg(maxActive)
-              .arg(world_.scores()[1]);
-    painter.drawText(QRectF(gap + columnWidth, statsTop, columnWidth, statsHeight),
-                     Qt::AlignLeft | Qt::AlignVCenter, p2Text);
+        painter.setFont(uiFont(15, true));
+        painter.setPen(kTextLight);
+        painter.drawText(QRectF(sectionRight - 150.0, 6.0, 48.0, 24.0),
+                         Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("得分"));
+        painter.setFont(uiFont(32, true));
+        painter.setPen(kTextPrimary);
+        painter.drawText(QRectF(sectionRight - 96.0, 0.0, 96.0, 34.0),
+                         Qt::AlignRight | Qt::AlignVCenter,
+                         QString::number(isP1 ? world_.scores()[0] : world_.scores()[1]));
 
-    painter.setPen(kTextMuted);
-    painter.drawText(
-        QRectF(static_cast<double>(width()) - gap - fpsWidth, statsTop,
-               fpsWidth, statsHeight),
-        Qt::AlignRight | Qt::AlignVCenter,
-        QStringLiteral("FPS %1  %2 ms").arg(fps_, 0, 'f', 1).arg(frameTimeMs_, 0, 'f', 2));
+        const double rowY = 38.0;
+        const double rowH = 22.0;
+        const double blockY = rowY + 3.0;
+        double cursor = x;
 
-    QFont hintFont(QStringLiteral("Microsoft YaHei UI"));
-    hintFont.setPixelSize(11);
-    painter.setFont(hintFont);
-    painter.setPen(kTextMuted);
-    const QString modeLabel = vsBot ? QStringLiteral("VsBot") : QStringLiteral("Local2P");
-    painter.drawText(
-        QRectF(gap, 26.0, static_cast<double>(width()) - 2.0 * gap, 18.0),
-        Qt::AlignLeft | Qt::AlignVCenter,
-        QStringLiteral("Mode: %1 (F1/F2 switch)   |   P1: Up/Down move, Left/Right rotate, "
-                       "LMB/M fire   |   P2: W/S move, A/D rotate, Q fire   |   Esc pause   |   "
-                       "R reset   |   Enter/Space next round   |   F10 menu")
-            .arg(modeLabel));
-}
+        painter.setFont(uiFont(15, true));
+        painter.setPen(kTextLight);
+        painter.drawText(QRectF(cursor, rowY, 40.0, rowH),
+                         Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("生命"));
+        cursor += 44.0;
 
-void GameCanvas::drawOverlay(QPainter &painter) const
-{
-    QString title;
-    QString subtitle;
-    QColor titleColor = kTextPrimary;
+        const int maxHp = std::max(1, tank.maxHp);
+        const double blockW = 10.0;
+        const double blockGap = 3.0;
+        for (int i = 0; i < maxHp; ++i) {
+            const QRectF block(cursor + i * (blockW + blockGap), blockY, blockW, 16.0);
+            if (i < tank.hp) {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(accent);
+                painter.drawRoundedRect(block, 2.0, 2.0);
+            } else {
+                painter.setPen(QPen(accent, 1.5));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawRoundedRect(block, 2.0, 2.0);
+            }
+        }
+        cursor += maxHp * (blockW + blockGap) + 4.0;
+        painter.setFont(uiFont(15, true));
+        painter.setPen(kTextPrimary);
+        painter.drawText(QRectF(cursor, rowY, 48.0, rowH),
+                         Qt::AlignLeft | Qt::AlignVCenter,
+                         QStringLiteral("%1/%2").arg(tank.hp).arg(tank.maxHp));
+        cursor += 52.0;
 
-    if (world_.paused()) {
-        title = QStringLiteral("PAUSED");
-        subtitle = QStringLiteral("Press Esc to resume  ·  F10 menu");
-    } else if (world_.roundOutcome() != core::RoundOutcome::None) {
-        switch (world_.roundOutcome()) {
-        case core::RoundOutcome::Player1Wins:
-            title = QStringLiteral("P1 WINS");
-            titleColor = kP1Body;
-            break;
-        case core::RoundOutcome::Player2Wins:
-            title = QStringLiteral("P2 WINS");
-            titleColor = kP2Body;
-            break;
-        case core::RoundOutcome::Draw:
-            title = QStringLiteral("DRAW");
-            break;
-        case core::RoundOutcome::None:
+        painter.setFont(uiFont(15, true));
+        painter.setPen(kTextLight);
+        painter.drawText(QRectF(cursor, rowY, 40.0, rowH),
+                         Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("子弹"));
+        cursor += 44.0;
+
+        const double slotW = 9.0;
+        for (int i = 0; i < maxActive; ++i) {
+            const QRectF slot(cursor + i * (slotW + 3.0), blockY, slotW, 16.0);
+            if (i < tank.activeBullets) {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(accent);
+                painter.drawRoundedRect(slot, 3.0, 3.0);
+            } else {
+                painter.setPen(QPen(accent, 1.5));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawRoundedRect(slot, 3.0, 3.0);
+            }
+        }
+        cursor += maxActive * (slotW + 3.0) + 4.0;
+        painter.setPen(kTextPrimary);
+        painter.drawText(QRectF(cursor, rowY, 48.0, rowH),
+                         Qt::AlignLeft | Qt::AlignVCenter,
+                         QStringLiteral("%1/%2").arg(tank.activeBullets).arg(maxActive));
+
+        if (!showChips) {
             return;
         }
-        subtitle = QStringLiteral("Press Enter or Space for next round  ·  R to reset");
-    } else {
-        return;
-    }
 
-    painter.fillRect(rect(), kOverlay);
+        int keys[5];
+        if (isP1) {
+            keys[0] = controls_.p1MoveUp;
+            keys[1] = controls_.p1MoveDown;
+            keys[2] = controls_.p1RotateLeft;
+            keys[3] = controls_.p1RotateRight;
+            keys[4] = controls_.p1Fire;
+        } else {
+            keys[0] = controls_.p2MoveUp;
+            keys[1] = controls_.p2MoveDown;
+            keys[2] = controls_.p2RotateLeft;
+            keys[3] = controls_.p2RotateRight;
+            keys[4] = controls_.p2Fire;
+        }
 
-    QFont titleFont(QStringLiteral("Microsoft YaHei UI"));
-    titleFont.setPixelSize(48);
-    titleFont.setBold(true);
-    painter.setFont(titleFont);
-    painter.setPen(titleColor);
-    painter.drawText(QRectF(0.0, height() * 0.5 - 58.0, static_cast<double>(width()), 62.0),
-                     Qt::AlignCenter, title);
+        const QFont chipFont = uiFont(15, true);
+        painter.setFont(chipFont);
+        const QFontMetrics metrics(chipFont);
+        double chipX = x;
+        const double chipY = 60.0;
+        const double chipH = 21.0;
+        for (int key : keys) {
+            const QString text = keyDisplayName(key);
+            const double chipW = std::max(
+                26.0, static_cast<double>(metrics.horizontalAdvance(text)) + 14.0);
+            const QRectF chip(chipX, chipY, chipW, chipH);
+            if (key == 0) {
+                painter.setPen(QPen(QColor(120, 116, 108), 1.0));
+                painter.setBrush(QColor(210, 206, 196));
+                painter.drawRoundedRect(chip, 5.0, 5.0);
+                painter.setPen(kKeyChipUnbound);
+            } else {
+                painter.setPen(QPen(QColor(122, 24, 24), 1.2));
+                painter.setBrush(kKeyChipFill);
+                painter.drawRoundedRect(chip, 5.0, 5.0);
+                painter.setPen(kKeyChipText);
+            }
+            painter.drawText(chip, Qt::AlignCenter, text);
+            chipX += chipW + 6.0;
+        }
+    };
 
-    QFont subtitleFont(QStringLiteral("Microsoft YaHei UI"));
-    subtitleFont.setPixelSize(14);
-    painter.setFont(subtitleFont);
-    painter.setPen(QColor(203, 213, 225));
-    painter.drawText(QRectF(0.0, height() * 0.5 + 8.0, static_cast<double>(width()), 32.0),
-                     Qt::AlignCenter, subtitle);
+    drawSection(leftX, p1, QStringLiteral("玩家 1"), kP1Body, true, true);
+    drawSection(rightX, p2, vsBot ? QStringLiteral("人机") : QStringLiteral("玩家 2"),
+                kP2Body, !vsBot, false);
+
+    const double cx = w * 0.5;
+    const QString modeText = vsBot ? QStringLiteral("人机对战") : QStringLiteral("双人对战");
+    const QFont modeFont = uiFont(16, true);
+    painter.setFont(modeFont);
+    const QFontMetrics modeMetrics(modeFont);
+    const double badgeW = std::max(
+        96.0, static_cast<double>(modeMetrics.horizontalAdvance(modeText)) + 24.0);
+    const QRectF badge(cx - badgeW * 0.5, 5.0, badgeW, 26.0);
+    painter.setPen(QPen(QColor(122, 24, 24), 1.5));
+    painter.setBrush(kKeyChipFill);
+    painter.drawRoundedRect(badge, 6.0, 6.0);
+    painter.setPen(kKeyChipText);
+    painter.drawText(badge, Qt::AlignCenter, modeText);
+
+    painter.setFont(uiFont(26, true));
+    painter.setPen(kTextPrimary);
+    painter.drawText(QRectF(cx - 50.0, 32.0, 100.0, 28.0), Qt::AlignCenter,
+                     QStringLiteral("VS"));
+
+    painter.setFont(uiFont(15, true));
+    painter.setPen(QColor(253, 224, 71));
+    painter.drawText(QRectF(cx - 100.0, 60.0, 200.0, 22.0), Qt::AlignCenter,
+                     QStringLiteral("FPS %1 · %2 ms")
+                         .arg(fps_, 0, 'f', 0)
+                         .arg(frameTimeMs_, 0, 'f', 0));
 }

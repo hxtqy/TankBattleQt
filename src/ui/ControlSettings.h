@@ -1,8 +1,39 @@
 #pragma once
 
+#include <QKeySequence>
+#include <QString>
 #include <QtCore/qnamespace.h>
 
 #include "core/GameConfig.h"
+
+inline QString keyDisplayName(int key)
+{
+    if (key == 0) {
+        return QStringLiteral("无");
+    }
+    switch (key) {
+    case Qt::Key_Up:
+        return QStringLiteral("↑");
+    case Qt::Key_Down:
+        return QStringLiteral("↓");
+    case Qt::Key_Left:
+        return QStringLiteral("←");
+    case Qt::Key_Right:
+        return QStringLiteral("→");
+    case Qt::Key_Space:
+        return QStringLiteral("空格");
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        return QStringLiteral("回车");
+    case Qt::Key_Tab:
+        return QStringLiteral("Tab");
+    default:
+        break;
+    }
+    const QKeySequence sequence(key);
+    const QString text = sequence.toString(QKeySequence::NativeText);
+    return text.isEmpty() ? QStringLiteral("?") : text;
+}
 
 // Bare Qt::Key values (int) for both local players' controls.
 struct ControlSettings {

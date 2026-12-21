@@ -7,6 +7,7 @@
 
 class GameCanvas;
 class QEvent;
+class QLabel;
 class QStackedWidget;
 class QWidget;
 
@@ -24,10 +25,14 @@ private:
     void showMenu();
     void startGame(tank::core::GameMode mode);
     void openSettings();
+    void openHelp();
+    void updateMenuHint();
+    void restorePageFocus();
 
     QStackedWidget *stack_ = nullptr;
     QWidget *menuPage_ = nullptr;
     QWidget *gamePage_ = nullptr;
+    QLabel *menuHint_ = nullptr;
     GameCanvas *canvas_ = nullptr;
     GameSettings settings_;
     tank::core::GameMode lastMode_ = tank::core::GameMode::VsBot;

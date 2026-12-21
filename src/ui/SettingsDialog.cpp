@@ -7,7 +7,6 @@
 #include <QEvent>
 #include <QFont>
 #include <QKeyEvent>
-#include <QKeySequence>
 #include <QLinearGradient>
 #include <QList>
 #include <QMouseEvent>
@@ -27,41 +26,20 @@ namespace {
 const QColor kMaroon(122, 24, 24);
 const QColor kPanel(228, 225, 211);
 const QColor kOuterFrame(62, 64, 68);
-const QColor kMutedGlyph(150, 146, 136);
+const QColor kMutedGlyph(120, 116, 108);
 const QColor kListeningBlue(30, 144, 255);
-const QColor kNoteOrange(194, 106, 0);
+const QColor kNoteOrange(176, 86, 0);
 
-constexpr int kDialogWidth = 760;
-constexpr int kDialogHeight = 560;
-constexpr int kKeySize = 50;
+constexpr int kDialogWidth = 840;
+constexpr int kDialogHeight = 660;
+constexpr int kKeySize = 56;
 
-QString keyLabel(int key)
+QFont uiFont(int pixelSize, bool bold)
 {
-    if (key == 0) {
-        return QStringLiteral("无");
-    }
-    switch (key) {
-    case Qt::Key_Up:
-        return QStringLiteral("↑");
-    case Qt::Key_Down:
-        return QStringLiteral("↓");
-    case Qt::Key_Left:
-        return QStringLiteral("←");
-    case Qt::Key_Right:
-        return QStringLiteral("→");
-    case Qt::Key_Space:
-        return QStringLiteral("Space");
-    case Qt::Key_Return:
-    case Qt::Key_Enter:
-        return QStringLiteral("Enter");
-    case Qt::Key_Tab:
-        return QStringLiteral("Tab");
-    default:
-        break;
-    }
-    const QKeySequence sequence(key);
-    const QString text = sequence.toString(QKeySequence::NativeText);
-    return text.isEmpty() ? QStringLiteral("?") : text;
+    QFont font(QStringLiteral("Microsoft YaHei UI"));
+    font.setPixelSize(pixelSize);
+    font.setBold(bold);
+    return font;
 }
 
 } // namespace
@@ -114,9 +92,9 @@ protected:
         painter.setRenderHint(QPainter::TextAntialiasing, true);
 
         painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(58, 58, 58, 85));
+        painter.setBrush(QColor(58, 58, 58, 90));
         painter.drawRoundedRect(QRectF(2.0, 4.0, width() - 4.0, height() - 5.0),
-                                8.0, 8.0);
+                                9.0, 9.0);
 
         const QRectF capRect(1.5, 0.5, width() - 3.0, height() - 5.0);
         QLinearGradient gradient(0.0, 0.0, 0.0, capRect.height());
@@ -125,18 +103,15 @@ protected:
         gradient.setColorAt(1.0, QColor(209, 205, 194));
         painter.setBrush(gradient);
         painter.setPen(QPen(listening_ ? kListeningBlue : QColor(84, 82, 78),
-                            listening_ ? 3.0 : 1.3));
-        painter.drawRoundedRect(capRect, 8.0, 8.0);
+                            listening_ ? 3.2 : 1.4));
+        painter.drawRoundedRect(capRect, 9.0, 9.0);
 
         painter.setPen(QPen(QColor(255, 255, 255, 200), 1.0));
-        painter.drawLine(QPointF(capRect.left() + 8.0, capRect.top() + 4.0),
-                         QPointF(capRect.right() - 8.0, capRect.top() + 4.0));
+        painter.drawLine(QPointF(capRect.left() + 9.0, capRect.top() + 4.0),
+                         QPointF(capRect.right() - 9.0, capRect.top() + 4.0));
 
-        const QString label = keyLabel(key_);
-        QFont font(QStringLiteral("Microsoft YaHei UI"));
-        font.setBold(true);
-        font.setPixelSize(label.size() > 1 ? 12 : 20);
-        painter.setFont(font);
+        const QString label = keyDisplayName(key_);
+        painter.setFont(uiFont(label.size() > 1 ? 15 : 22, true));
         painter.setPen(key_ == 0 ? kMutedGlyph : kMaroon);
         painter.drawText(capRect, Qt::AlignCenter, label);
     }
@@ -149,45 +124,50 @@ private:
 SettingsDialog::SettingsDialog(const GameSettings &current, QWidget *parent)
     : QDialog(parent)
 {
-    setWindowTitle(QStringLiteral("Settings / 游戏设置"));
+    setWindowTitle(QStringLiteral("按键设置"));
     setModal(true);
     setFixedSize(kDialogWidth, kDialogHeight);
 
-    p1Up_ = makeKeyCap(current.controls.p1MoveUp, 128, 72);
-    p1Left_ = makeKeyCap(current.controls.p1RotateLeft, 70, 130);
-    p1Down_ = makeKeyCap(current.controls.p1MoveDown, 128, 130);
-    p1Right_ = makeKeyCap(current.controls.p1RotateRight, 186, 130);
-    p1Fire_ = makeKeyCap(current.controls.p1Fire, 310, 105);
+    p1Up_ = makeKeyCap(current.controls.p1MoveUp, 128, 84);
+    p1Left_ = makeKeyCap(current.controls.p1RotateLeft, 64, 148);
+    p1Down_ = makeKeyCap(current.controls.p1MoveDown, 128, 148);
+    p1Right_ = makeKeyCap(current.controls.p1RotateRight, 192, 148);
+    p1Fire_ = makeKeyCap(current.controls.p1Fire, 330, 118);
 
-    p1LmbFireCheck_ = new QCheckBox(QStringLiteral("鼠标左键开火"), this);
-    p1LmbFireCheck_->setGeometry(450, 118, 220, 26);
+    p1LmbFireCheck_ = new QCheckBox(QStringLiteral("允许鼠标左键开火"), this);
+    p1LmbFireCheck_->setGeometry(470, 132, 260, 32);
+    p1LmbFireCheck_->setFont(uiFont(15, true));
     p1LmbFireCheck_->setChecked(current.controls.p1LmbFire);
 
-    p2Up_ = makeKeyCap(current.controls.p2MoveUp, 128, 262);
-    p2Left_ = makeKeyCap(current.controls.p2RotateLeft, 70, 320);
-    p2Down_ = makeKeyCap(current.controls.p2MoveDown, 128, 320);
-    p2Right_ = makeKeyCap(current.controls.p2RotateRight, 186, 320);
-    p2Fire_ = makeKeyCap(current.controls.p2Fire, 310, 295);
+    p2Up_ = makeKeyCap(current.controls.p2MoveUp, 128, 304);
+    p2Left_ = makeKeyCap(current.controls.p2RotateLeft, 64, 368);
+    p2Down_ = makeKeyCap(current.controls.p2MoveDown, 128, 368);
+    p2Right_ = makeKeyCap(current.controls.p2RotateRight, 192, 368);
+    p2Fire_ = makeKeyCap(current.controls.p2Fire, 330, 338);
 
     fireCooldownSpin_ = new QSpinBox(this);
+    fireCooldownSpin_->setGeometry(188, 474, 130, 32);
+    fireCooldownSpin_->setFont(uiFont(15, true));
     fireCooldownSpin_->setRange(50, 2000);
     fireCooldownSpin_->setSingleStep(10);
-    fireCooldownSpin_->setSuffix(QStringLiteral(" ms"));
+    fireCooldownSpin_->setSuffix(QStringLiteral(" 毫秒"));
     fireCooldownSpin_->setValue(current.fireCooldownMs);
-    fireCooldownSpin_->setGeometry(164, 408, 110, 28);
 
     tankMaxHpSpin_ = new QSpinBox(this);
+    tankMaxHpSpin_->setGeometry(498, 474, 130, 32);
+    tankMaxHpSpin_->setFont(uiFont(15, true));
     tankMaxHpSpin_->setRange(1, 10);
-    tankMaxHpSpin_->setSuffix(QStringLiteral(" 发"));
+    tankMaxHpSpin_->setSuffix(QStringLiteral(" 发击毁"));
     tankMaxHpSpin_->setValue(current.tankMaxHp);
-    tankMaxHpSpin_->setGeometry(436, 408, 110, 28);
 
     auto *restoreButton = new QPushButton(QStringLiteral("恢复默认设置"), this);
-    restoreButton->setGeometry(44, 492, 140, 34);
+    restoreButton->setGeometry(44, 592, 156, 38);
+    restoreButton->setFont(uiFont(18, true));
     restoreButton->setAutoDefault(false);
 
     auto *okButton = new QPushButton(QStringLiteral("确定"), this);
-    okButton->setGeometry(534, 492, 88, 34);
+    okButton->setGeometry(606, 592, 92, 38);
+    okButton->setFont(uiFont(18, true));
     okButton->setDefault(true);
     okButton->setStyleSheet(QStringLiteral(
         "QPushButton { background-color: #e0aa3e; color: #2f2208; font-weight: bold; "
@@ -195,7 +175,8 @@ SettingsDialog::SettingsDialog(const GameSettings &current, QWidget *parent)
         "QPushButton:hover { background-color: #efbf55; }"));
 
     auto *cancelButton = new QPushButton(QStringLiteral("取消"), this);
-    cancelButton->setGeometry(632, 492, 88, 34);
+    cancelButton->setGeometry(710, 592, 92, 38);
+    cancelButton->setFont(uiFont(18, true));
     cancelButton->setAutoDefault(false);
 
     connect(restoreButton, &QPushButton::clicked, this, &SettingsDialog::resetDefaults);
@@ -359,40 +340,46 @@ void SettingsDialog::paintEvent(QPaintEvent *)
     painter.drawRoundedRect(panel, 8.0, 8.0);
 
     painter.setPen(QPen(kMaroon, 1.2));
-    painter.drawLine(QPointF(46.0, 224.0), QPointF(width() - 46.0, 224.0));
+    painter.drawLine(QPointF(48.0, 252.0), QPointF(width() - 48.0, 252.0));
 
-    QFont titleFont(QStringLiteral("Microsoft YaHei UI"));
-    titleFont.setPixelSize(15);
-    titleFont.setBold(true);
-    painter.setFont(titleFont);
+    painter.setFont(uiFont(18, true));
     painter.setPen(kMaroon);
-    painter.drawText(QRectF(46.0, 42.0, 160.0, 24.0),
-                     Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("P1 玩家 1"));
-    painter.drawText(QRectF(46.0, 232.0, 160.0, 24.0),
-                     Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("P2 玩家 2"));
-
-    const QRectF p1UpLabel(204.0, 87.0, 24.0, 20.0);
-    const QRectF p1LeftLabel(30.0, 145.0, 24.0, 20.0);
-    const QRectF p1DownLabel(141.0, 190.0, 24.0, 20.0);
-    const QRectF p1RightLabel(252.0, 145.0, 24.0, 20.0);
-    const QRectF p1FireLabel(378.0, 118.0, 44.0, 24.0);
-
-    const QRectF p2UpLabel(204.0, 277.0, 24.0, 20.0);
-    const QRectF p2LeftLabel(30.0, 335.0, 24.0, 20.0);
-    const QRectF p2DownLabel(141.0, 380.0, 24.0, 20.0);
-    const QRectF p2RightLabel(252.0, 335.0, 24.0, 20.0);
-    const QRectF p2FireLabel(378.0, 308.0, 44.0, 24.0);
+    painter.drawText(QRectF(48.0, 44.0, 200.0, 28.0),
+                     Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("玩家 1"));
+    painter.drawText(QRectF(48.0, 264.0, 200.0, 28.0),
+                     Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("玩家 2"));
 
     auto capRect = [](KeyCapButton *cap) { return QRectF(cap->geometry()); };
-    auto rightMid = [&](KeyCapButton *cap) {
+    auto upLabelRect = [&](KeyCapButton *cap) {
+        const QRectF rect = capRect(cap);
+        return QRectF(rect.right() + 22.0, rect.center().y() - 14.0, 32.0, 28.0);
+    };
+    auto leftLabelRect = [&](KeyCapButton *cap) {
+        const QRectF rect = capRect(cap);
+        return QRectF(rect.left() - 40.0, rect.center().y() - 14.0, 28.0, 28.0);
+    };
+    auto downLabelRect = [&](KeyCapButton *cap) {
+        const QRectF rect = capRect(cap);
+        return QRectF(rect.center().x() - 16.0, rect.bottom() + 10.0, 32.0, 28.0);
+    };
+    auto rightLabelRect = [&](KeyCapButton *cap) {
+        const QRectF rect = capRect(cap);
+        return QRectF(rect.right() + 14.0, rect.center().y() - 14.0, 32.0, 28.0);
+    };
+    auto fireLabelRect = [&](KeyCapButton *cap) {
+        const QRectF rect = capRect(cap);
+        return QRectF(rect.right() + 14.0, rect.center().y() - 14.0, 52.0, 28.0);
+    };
+
+    auto capRightMid = [&](KeyCapButton *cap) {
         const QRectF rect = capRect(cap);
         return QPointF(rect.right() + 1.0, rect.center().y());
     };
-    auto leftMid = [&](KeyCapButton *cap) {
+    auto capLeftMid = [&](KeyCapButton *cap) {
         const QRectF rect = capRect(cap);
         return QPointF(rect.left() - 1.0, rect.center().y());
     };
-    auto bottomMid = [&](KeyCapButton *cap) {
+    auto capBottomMid = [&](KeyCapButton *cap) {
         const QRectF rect = capRect(cap);
         return QPointF(rect.center().x(), rect.bottom() + 1.0);
     };
@@ -407,30 +394,39 @@ void SettingsDialog::paintEvent(QPaintEvent *)
     };
 
     auto connector = [&](const QPointF &a, const QPointF &b) {
-        painter.setPen(QPen(kMaroon, 1.15));
+        painter.setPen(QPen(kMaroon, 1.2));
         painter.drawLine(a, b);
         painter.setPen(Qt::NoPen);
         painter.setBrush(kMaroon);
-        painter.drawEllipse(a, 2.2, 2.2);
-        painter.drawEllipse(b, 2.2, 2.2);
+        painter.drawEllipse(a, 2.4, 2.4);
+        painter.drawEllipse(b, 2.4, 2.4);
     };
 
-    connector(rightMid(p1Up_), labelLeftMid(p1UpLabel));
-    connector(leftMid(p1Left_), labelRightMid(p1LeftLabel));
-    connector(bottomMid(p1Down_), labelTopMid(p1DownLabel));
-    connector(rightMid(p1Right_), labelLeftMid(p1RightLabel));
-    connector(rightMid(p1Fire_), labelLeftMid(p1FireLabel));
+    const QRectF p1UpLabel = upLabelRect(p1Up_);
+    const QRectF p1LeftLabel = leftLabelRect(p1Left_);
+    const QRectF p1DownLabel = downLabelRect(p1Down_);
+    const QRectF p1RightLabel = rightLabelRect(p1Right_);
+    const QRectF p1FireLabel = fireLabelRect(p1Fire_);
 
-    connector(rightMid(p2Up_), labelLeftMid(p2UpLabel));
-    connector(leftMid(p2Left_), labelRightMid(p2LeftLabel));
-    connector(bottomMid(p2Down_), labelTopMid(p2DownLabel));
-    connector(rightMid(p2Right_), labelLeftMid(p2RightLabel));
-    connector(rightMid(p2Fire_), labelLeftMid(p2FireLabel));
+    const QRectF p2UpLabel = upLabelRect(p2Up_);
+    const QRectF p2LeftLabel = leftLabelRect(p2Left_);
+    const QRectF p2DownLabel = downLabelRect(p2Down_);
+    const QRectF p2RightLabel = rightLabelRect(p2Right_);
+    const QRectF p2FireLabel = fireLabelRect(p2Fire_);
 
-    QFont labelFont(QStringLiteral("Microsoft YaHei UI"));
-    labelFont.setPixelSize(14);
-    labelFont.setBold(true);
-    painter.setFont(labelFont);
+    connector(capRightMid(p1Up_), labelLeftMid(p1UpLabel));
+    connector(capLeftMid(p1Left_), labelRightMid(p1LeftLabel));
+    connector(capBottomMid(p1Down_), labelTopMid(p1DownLabel));
+    connector(capRightMid(p1Right_), labelLeftMid(p1RightLabel));
+    connector(capRightMid(p1Fire_), labelLeftMid(p1FireLabel));
+
+    connector(capRightMid(p2Up_), labelLeftMid(p2UpLabel));
+    connector(capLeftMid(p2Left_), labelRightMid(p2LeftLabel));
+    connector(capBottomMid(p2Down_), labelTopMid(p2DownLabel));
+    connector(capRightMid(p2Right_), labelLeftMid(p2RightLabel));
+    connector(capRightMid(p2Fire_), labelLeftMid(p2FireLabel));
+
+    painter.setFont(uiFont(17, true));
     painter.setPen(kMaroon);
     auto drawLabel = [&](const QRectF &rect, const QString &text) {
         painter.drawText(rect, Qt::AlignCenter, text);
@@ -448,31 +444,22 @@ void SettingsDialog::paintEvent(QPaintEvent *)
     drawLabel(p2RightLabel, QStringLiteral("右"));
     drawLabel(p2FireLabel, QStringLiteral("开火"));
 
-    QFont ruleFont(QStringLiteral("Microsoft YaHei UI"));
-    ruleFont.setPixelSize(12);
-    ruleFont.setBold(true);
-    painter.setFont(ruleFont);
+    painter.setFont(uiFont(15, true));
     painter.setPen(kMaroon);
-    painter.drawText(QRectF(54.0, 406.0, 102.0, 30.0),
+    painter.drawText(QRectF(70.0, 474.0, 110.0, 32.0),
                      Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("连发间隔"));
-    painter.drawText(QRectF(312.0, 406.0, 110.0, 30.0),
+    painter.drawText(QRectF(360.0, 474.0, 130.0, 32.0),
                      Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("击毁中弹数"));
 
     if (hasUnboundKeys()) {
-        QFont noteFont(QStringLiteral("Microsoft YaHei UI"));
-        noteFont.setPixelSize(11);
-        noteFont.setBold(true);
-        painter.setFont(noteFont);
+        painter.setFont(uiFont(15, true));
         painter.setPen(kNoteOrange);
-        painter.drawText(QRectF(548.0, 406.0, 176.0, 30.0),
-                         Qt::AlignRight | Qt::AlignVCenter,
-                         QStringLiteral("存在未绑定按键（无）"));
+        painter.drawText(QRectF(60.0, 522.0, width() - 120.0, 30.0),
+                         Qt::AlignCenter, QStringLiteral("有按键未绑定，将显示为「无」"));
     }
 
-    QFont hintFont(QStringLiteral("Microsoft YaHei UI"));
-    hintFont.setPixelSize(11);
-    painter.setFont(hintFont);
-    painter.setPen(QColor(96, 68, 48));
-    painter.drawText(QRectF(190.0, 492.0, 336.0, 34.0), Qt::AlignCenter,
+    painter.setFont(uiFont(15, true));
+    painter.setPen(QColor(84, 58, 38));
+    painter.drawText(QRectF(220.0, 592.0, 360.0, 38.0), Qt::AlignCenter,
                      QStringLiteral("点击想修改的按键图示就可以开始修改"));
 }
