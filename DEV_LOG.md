@@ -478,6 +478,28 @@ Runtime smoke check:
 - Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
 - `windeployqt6` skipped until Step 4C-2b.
 
+## Step 4C-2b — Geometric Bot (1-Bounce Aim + 0.45s Dodge)
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `709ed73` — "Step 4C-2a: extend post-kill settlement grace window to 0.5s" (local only).
+- **Status:** Builds, tests, deploy, and smoke check pass; not committed or pushed.
+- **Scope:** `src/core/{BotController.h,BotController.cpp,GameWorld.cpp}`, `tests/core_tests.cpp`, `DEV_LOG.md`; `src/ui/`, `src/render/`, `CMakeLists.txt` untouched.
+
+### Changes
+
+- `BotController::computeInput(...)` now takes `const std::vector<Bullet> &bullets = {}`; `GameWorld::step(...)` passes its active `bullets_`. Existing A* navigation, stuck recovery, and muzzle safety (`Bullet::isMuzzleBlocked` + `tankBarrelLength + bulletRadius + 6px` forward clearance) remain.
+- **1-bounce aim:** local ray/slab helpers against unexpanded `WallRect`s plus arena bounds; 36 evenly spaced candidate angles throttled every `0.12s` (coarse scan plus bounded local refinement), cached between refreshes. Candidates require safe muzzle clearance, 1 reflection passing within `tankRadius * 0.9` of the target, and both segments staying outside `tankRadius + bulletRadius + 4` of the bot. Direct LoS is preferred when clear; otherwise the bot rotates toward the cached bank angle and fires within `±0.08 rad`. No per-ray heap allocations.
+- **Bullet dodge:** scans live bullets approaching within `0.45s`, skips bullets moving away, triggers when closest approach `< tankRadius + bulletRadius + 10`. Picks the perpendicular side with greater wall clearance (with previous-side hysteresis/hold timer); drives forward/backward when `|dot(fwd, dodgeDir)| >= 0.45`, otherwise turns toward the escape direction while applying safe forward/back motion. Dodge overrides A* steering and suppresses firing while turning away.
+- `tests/core_tests.cpp` — added `testBotBankShotAndBulletDodge`: bank-shot firing in a 3x3 maze with a blocking wall and open perpendicular reflection path; incoming-bullet dodge response in open space; dodge keeps `fire = false` while facing a close wall.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` → exit `0`.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Deploy: `windeployqt6.exe --release "build\TankBattleQt.exe"` → exit `0`.
+- Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
+- Launch smoke: alive after 3s, title `"坦克大战"`, closed → exit `0`.
+
 
 
 

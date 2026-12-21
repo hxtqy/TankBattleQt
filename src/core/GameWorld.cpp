@@ -147,7 +147,8 @@ void GameWorld::step(double dt, const PlayerInput &p1, const PlayerInput &p2)
 
     PlayerInput p2Effective = p2;
     if (mode_ == GameMode::VsBot && t2.alive) {
-        p2Effective = bot_.computeInput(static_cast<float>(dt), t2, t1, maze_, config_);
+        p2Effective = bot_.computeInput(static_cast<float>(dt), t2, t1, maze_, config_,
+                                        bullets_);
     }
 
     if (t1.alive) {

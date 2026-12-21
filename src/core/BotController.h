@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <vector>
 
+#include "core/Bullet.h"
 #include "core/GameConfig.h"
 #include "core/GameState.h"
 #include "core/Maze.h"
@@ -22,7 +23,8 @@ public:
                              const Tank &self,
                              const Tank &target,
                              const Maze &maze,
-                             const GameConfig &cfg);
+                             const GameConfig &cfg,
+                             const std::vector<Bullet> &bullets = {});
 
     void reset();
 
@@ -36,6 +38,11 @@ private:
     double unstuckTimer_ = 0.0;
     double unstuckTurn_ = 1.0;
     Vec2 stuckAnchor_;
+    double bankAimTimer_ = 0.0;
+    double bankAimAngle_ = 0.0;
+    bool bankAimValid_ = false;
+    int dodgeSide_ = 0;
+    double dodgeHoldTimer_ = 0.0;
 };
 
 } // namespace tank::core

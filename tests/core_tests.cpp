@@ -694,6 +694,76 @@ void testBotBlocksFireWhenFacingWallInMuzzleRange()
     assert(!input.fire);
 }
 
+void testBotBankShotAndBulletDodge()
+{
+    const GameConfig cfg;
+    constexpr double kPi = 3.14159265358979323846;
+
+    // 3x3 maze with a vertical wall segment between the two tanks but open
+    // cells above it so a shot can bank off the top (perpendicular) wall.
+    Maze bankMaze(1, 3, 3, 96.0, 8.0, 0.0);
+    bool found = false;
+    for (std::uint32_t seed = 1; seed <= 500 && !found; ++seed) {
+        Maze candidate(seed, 3, 3, 96.0, 8.0, 0.0);
+        if (!candidate.canMoveBetween(4, 5)
+            && candidate.canMoveBetween(1, 2)
+            && candidate.canMoveBetween(1, 4)
+            && candidate.canMoveBetween(2, 5)) {
+            bankMaze = candidate;
+            found = true;
+        }
+    }
+    assert(found);
+
+    Tank bankShooter;
+    bankShooter.pos = {120.0, 144.0};
+    bankShooter.angle = -7.0 * kPi / 18.0; // -70 deg, on the 10 deg scan grid
+    const double bounceDx =
+        (bankShooter.pos.y - 4.0) / std::tan(70.0 * kPi / 180.0);
+    Tank bankTarget;
+    bankTarget.pos = {bankShooter.pos.x + 2.0 * bounceDx, 144.0};
+    BotController bankBot;
+    const PlayerInput bankInput = bankBot.computeInput(
+        1.0f / 60.0f, bankShooter, bankTarget, bankMaze, cfg);
+    assert(bankInput.fire);
+
+    const Maze openMaze(1, 1, 1, 480.0, 8.0, 0.2);
+    Tank dodgeTank;
+    dodgeTank.pos = {240.0, 240.0};
+    dodgeTank.angle = 0.0;
+    Tank dodgeTarget;
+    dodgeTarget.pos = {400.0, 400.0};
+    std::vector<Bullet> incoming;
+    Bullet straightBullet;
+    straightBullet.ownerId = 1;
+    straightBullet.pos = {360.0, 240.0};
+    straightBullet.vel = {-cfg.bulletSpeed, 0.0};
+    straightBullet.radius = cfg.bulletRadius;
+    incoming.push_back(straightBullet);
+    BotController dodgeBot;
+    const PlayerInput dodgeInput = dodgeBot.computeInput(
+        1.0f / 60.0f, dodgeTank, dodgeTarget, openMaze, cfg, incoming);
+    assert(dodgeInput.moveX != 0.0 || dodgeInput.moveY != 0.0);
+
+    Tank wallTank;
+    wallTank.pos = {460.0, 240.0};
+    wallTank.angle = 0.0;
+    Tank wallTarget;
+    wallTarget.pos = {470.0, 240.0};
+    std::vector<Bullet> wallIncoming;
+    Bullet wallBullet;
+    wallBullet.ownerId = 1;
+    wallBullet.pos = {300.0, 240.0};
+    wallBullet.vel = {cfg.bulletSpeed, 0.0};
+    wallBullet.radius = cfg.bulletRadius;
+    wallIncoming.push_back(wallBullet);
+    BotController wallDodgeBot;
+    const PlayerInput wallDodge = wallDodgeBot.computeInput(
+        1.0f / 60.0f, wallTank, wallTarget, openMaze, cfg, wallIncoming);
+    assert(wallDodge.moveX != 0.0 || wallDodge.moveY != 0.0);
+    assert(!wallDodge.fire);
+}
+
 void testMuzzleCornerSkimDoesNotFalseBackfire()
 {
     const GameConfig cfg;
@@ -1367,6 +1437,7 @@ int main()
     testFiringIntoWallBackfires();
     testFiringInOpenSpaceSpawnsBullet();
     testBotBlocksFireWhenFacingWallInMuzzleRange();
+    testBotBankShotAndBulletDodge();
     testMuzzleCornerSkimDoesNotFalseBackfire();
     testFlatWallReflectionRegression();
     testGenuineWallPenetrationStillBackfires();
