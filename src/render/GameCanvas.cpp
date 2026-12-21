@@ -128,10 +128,10 @@ CardDisplay cardDisplay(core::CardId card)
                 QStringLiteral("每次射出 2 发（左右各偏 0.10 弧度），开火冷却 ×1.15"), false};
     case core::CardId::WineFrenzy:
         return {QStringLiteral("酒诡·狂热"),
-                QStringLiteral("开火冷却 ×0.72，子弹速度 ×1.15，理智 -22"), true};
+                QStringLiteral("开火冷却 ×0.72，子弹速度 ×1.15，理智 -30"), true};
     case core::CardId::AbyssArmor:
         return {QStringLiteral("酒诡·深渊护甲"),
-                QStringLiteral("生命上限 +1，弹跳上限 +1，理智 -20"), true};
+                QStringLiteral("生命上限 +1，弹跳上限 +1，理智 -28"), true};
     }
     return {};
 }
@@ -314,13 +314,22 @@ GameCanvas::GameCanvas(QWidget *parent)
     draftLayout->setContentsMargins(28, 24, 28, 24);
     draftLayout->setSpacing(16);
 
-    draftTitle_ = new QLabel(QStringLiteral("玩家 1 选择强化"), draftCard_);
+    draftTitle_ = new QLabel(QStringLiteral("玩家 1 选择追赶强化"), draftCard_);
     draftTitle_->setAlignment(Qt::AlignCenter);
     draftTitle_->setFont(uiFont(30, true));
     QPalette draftTitlePalette = draftTitle_->palette();
     draftTitlePalette.setColor(QPalette::WindowText, QColor(245, 235, 255));
     draftTitle_->setPalette(draftTitlePalette);
     draftLayout->addWidget(draftTitle_);
+
+    auto *draftNote = new QLabel(QStringLiteral("理智低于 60 时开火触发后座位移"), draftCard_);
+    draftNote->setAlignment(Qt::AlignCenter);
+    draftNote->setFont(uiFont(15, true));
+    draftNote->setWordWrap(true);
+    QPalette draftNotePalette = draftNote->palette();
+    draftNotePalette.setColor(QPalette::WindowText, QColor(148, 163, 184));
+    draftNote->setPalette(draftNotePalette);
+    draftLayout->addWidget(draftNote);
 
     auto *draftRow = new QHBoxLayout();
     draftRow->setSpacing(16);
@@ -332,10 +341,10 @@ GameCanvas::GameCanvas(QWidget *parent)
     }
     draftLayout->addLayout(draftRow);
 
-    auto *skipButton = makeOverlayButton(QStringLiteral("跳过强化"), draftCard_);
-    skipButton->setMinimumWidth(200);
-    connect(skipButton, &QPushButton::clicked, this, [this]() { skipPendingDraft(); });
-    draftLayout->addWidget(skipButton, 0, Qt::AlignHCenter);
+    draftSkipButton_ = makeOverlayButton(QStringLiteral("跳过强化"), draftCard_);
+    draftSkipButton_->setMinimumWidth(200);
+    connect(draftSkipButton_, &QPushButton::clicked, this, [this]() { skipPendingDraft(); });
+    draftLayout->addWidget(draftSkipButton_, 0, Qt::AlignHCenter);
     draftCard_->setMinimumWidth(800);
 
     updateOverlayGeometry();
@@ -696,9 +705,18 @@ void GameCanvas::showDraftOverlay()
     mouseLeftDown_ = false;
     accumulatorSeconds_ = 0.0;
 
-    draftTitle_->setText(world_.pendingDraftPlayer() == core::PlayerId::Player1
-        ? QStringLiteral("玩家 1 选择强化")
-        : QStringLiteral("玩家 2 选择强化"));
+    const bool winnerPact = world_.draftStage() == core::DraftStage::WinnerPact;
+    const QString playerName = world_.pendingDraftPlayer() == core::PlayerId::Player1
+        ? QStringLiteral("玩家 1")
+        : QStringLiteral("玩家 2");
+    draftTitle_->setText(winnerPact
+        ? QStringLiteral("%1 酒诡加码？").arg(playerName)
+        : QStringLiteral("%1 选择追赶强化").arg(playerName));
+    if (draftSkipButton_) {
+        draftSkipButton_->setText(winnerPact
+            ? QStringLiteral("保持理智（跳过）")
+            : QStringLiteral("跳过强化"));
+    }
 
     const std::vector<core::CardId> &choices = world_.draftChoices();
     for (int i = 0; i < 3; ++i) {
@@ -745,6 +763,12 @@ void GameCanvas::chooseDraftCard(int index)
     if (!world_.selectDraftCard(choices[static_cast<std::size_t>(index)])) {
         return;
     }
+    if (world_.hasPendingDraft()) {
+        // Scheme B Local2P: LoserNormal -> WinnerPact refreshes in place.
+        showDraftOverlay();
+        setFocus(Qt::OtherFocusReason);
+        return;
+    }
     hideDraftOverlay();
     updateOverlayCards();
     update();
@@ -758,6 +782,12 @@ void GameCanvas::skipPendingDraft()
         return;
     }
     if (!world_.skipDraft()) {
+        return;
+    }
+    if (world_.hasPendingDraft()) {
+        // Scheme B Local2P: LoserNormal -> WinnerPact refreshes in place.
+        showDraftOverlay();
+        setFocus(Qt::OtherFocusReason);
         return;
     }
     hideDraftOverlay();

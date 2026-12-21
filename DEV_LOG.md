@@ -430,6 +430,36 @@ Runtime smoke check:
 - Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
 - Launch smoke: alive after 3s, title `"坦克大战"`, closed → exit `0`.
 
+## Step 4C-1 — Feast Scheme B, Natural Sanity Drain & Low-Sanity Recoil
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `85b061f` — "Step 4B: use circle-vs-AABB corner collision and segment backfire check" (local only).
+- **Status:** Builds, tests pass, deploys, and smoke-launches.
+- **Scope:** `src/core/{GameState.h,Tank.h,Tank.cpp,GameWorld.h,GameWorld.cpp}`, `src/render/GameCanvas.{h,cpp}`, `src/ui/MainWindow.cpp`, `tests/core_tests.cpp`, `DEV_LOG.md`; Classic mode, `isMuzzleBlocked` backfire, starting sanity 100, infinite rounds unchanged; not committed or pushed.
+
+### Rules changes
+
+- `GameState.h` — cursed sanity costs: `WineFrenzy` `-30` (was `-22`), `AbyssArmor` `-28` (was `-20`). Added `enum class DraftStage { None, LoserNormal, WinnerPact }`.
+- `GameWorld::lockRoundOutcome()` — Feast non-draw rounds drain `15` sanity from both players (clamped `0..100`). Sanity passives unchanged (`< 60`: ×1.10 move/bullet speed; `< 30`: extra ×0.85 cooldown).
+- **Scheme B draft** (`GameWorld`):
+  - Normal pool: `SwiftTreads`, `HighVelocity`, `RapidFire`, `ExtraBounce`, `ExpandedMag`, `TwinBarrel`. Cursed pool: `WineFrenzy`, `AbyssArmor`.
+  - `Local2P`: `LoserNormal` (3 distinct random normal cards for loser) → on select/skip → `WinnerPact` (both cursed cards for winner) → on select/skip → clear draft + `resetRound()`. Stage 1 → Stage 2 keeps the overlay open and refreshes in place.
+  - `VsBot` P1 lost: `LoserNormal` for P1; when P1 selects/skips, Bot (winner) rolls deterministic 50% for one random cursed card or skips, then draft clears + `resetRound()`.
+  - `VsBot` P1 won: Bot (loser) immediately auto-applies one random normal card (deterministic RNG), then `WinnerPact` for P1; when P1 selects/skips, clear draft + `resetRound()`.
+  - `draftStage()` getter added; `hasPendingDraft()` is `draftStage() != None`; `resetRound`/`resetMatch` clear the draft stage.
+- **Low-sanity recoil** (`Tank.cpp` + `tryFire`): Feast only, sanity `< 60`, and only when bullets actually spawn (blocked-muzzle backfire never recoils). `dist = 6.0 + 10.0 * distortionLevel(shooter)`; `doubleShot` multiplies by `1.25` and clamps to `20.0`. `Tank::applyDisplacement()` moves backward along `(-cos, -sin) * dist` in 4 substeps, resolving walls and clamping to arena bounds each substep.
+- **UI sync**: `GameCanvas.cpp` cursed copy now `理智 -30` / `理智 -28`; draft overlay adds subtle note `理智低于 60 时开火触发后座位移`, shows `玩家 X 选择追赶强化` + `跳过强化` or `玩家 X 酒诡加码？` + `保持理智（跳过）`, handles 2 or 3 choices cleanly (3rd card hidden when only 2), and accepts `1`/`2`/`3` strictly within `choices.size()`. `MainWindow.cpp` Feast menu subtitle is now `每局掉理智 · 败者追赶 · 胜者酒诡加码`.
+- `tests/core_tests.cpp` — replaced old draft-flow test with `testFeastSanityPacing`, `testFeastDraftSchemeB`, `testFeastLowSanityRecoil`; updated ammo/doubleShot helper for the two-stage draft.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` → exit `0`.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Deploy: `windeployqt6.exe --release "build\TankBattleQt.exe"` → exit `0`.
+- Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
+- Launch smoke: alive after 3s, title `"坦克大战"`, closed → exit `0`.
+
+
 
 
 

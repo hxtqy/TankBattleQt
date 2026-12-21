@@ -35,7 +35,8 @@ public:
     int playerSanity(PlayerId id) const;
     float distortionLevel(PlayerId id) const;
 
-    bool hasPendingDraft() const { return hasPendingDraft_; }
+    bool hasPendingDraft() const { return draftStage_ != DraftStage::None; }
+    DraftStage draftStage() const { return draftStage_; }
     PlayerId pendingDraftPlayer() const { return pendingDraftPlayer_; }
     const std::vector<CardId> &draftChoices() const { return draftChoices_; }
     bool selectDraftCard(CardId card);
@@ -64,8 +65,11 @@ private:
     void updateRoundEnd(double dt);
     void lockRoundOutcome();
     std::uint32_t nextRandom();
-    void generateDraftChoices();
-    void autoPickBotCard();
+    void generateNormalDraftChoices();
+    void generatePactDraftChoices();
+    void autoPickBotNormalCard();
+    bool advanceDraft();
+    void clearDraft();
     double effectiveMoveSpeedMult(std::size_t index) const;
     double effectiveTurnSpeedMult(std::size_t index) const;
     double effectiveBulletSpeedMult(std::size_t index) const;
@@ -82,7 +86,7 @@ private:
     std::array<int, 2> scores_{0, 0};
     std::array<TankModifiers, 2> modifiers_{};
     std::array<int, 2> sanity_{100, 100};
-    bool hasPendingDraft_ = false;
+    DraftStage draftStage_ = DraftStage::None;
     PlayerId pendingDraftPlayer_ = PlayerId::Player1;
     std::vector<CardId> draftChoices_;
     std::uint32_t worldRng_ = 0x5EED1234u;

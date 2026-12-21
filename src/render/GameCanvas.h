@@ -90,5 +90,6 @@ private:
     QLabel *outcomeTitle_ = nullptr;
     QWidget *draftCard_ = nullptr;
     QLabel *draftTitle_ = nullptr;
+    QPushButton *draftSkipButton_ = nullptr;
     QPushButton *draftButtons_[3] = {nullptr, nullptr, nullptr};
 };

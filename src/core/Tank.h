@@ -28,6 +28,14 @@ struct Tank {
                        float moveSpeedMult = 1.0f,
                        float turnSpeedMult = 1.0f);
 
+    // Moves the tank by delta in 4 substeps, resolving walls and clamping to
+    // the arena bounds after each substep so recoil can never clip.
+    void applyDisplacement(const Vec2 &delta,
+                           float radius,
+                           const std::vector<WallRect> &walls,
+                           double worldW,
+                           double worldH);
+
     static void resolveTankOverlap(Tank &a,
                                    Tank &b,
                                    float radius,

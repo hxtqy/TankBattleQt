@@ -84,6 +84,27 @@ void Tank::applyMovement(float dt, const PlayerInput &input, const GameConfig &c
     resolveAgainstWalls(pos, cfg.tankRadius, walls);
 }
 
+void Tank::applyDisplacement(const Vec2 &delta, float radius,
+                             const std::vector<WallRect> &walls,
+                             double worldW, double worldH)
+{
+    const double r = radius > 0.0f ? static_cast<double>(radius) : GameConfig{}.tankRadius;
+    constexpr int kSubsteps = 4;
+    const Vec2 step = delta / static_cast<double>(kSubsteps);
+    for (int i = 0; i < kSubsteps; ++i) {
+        pos += step;
+        if (worldW > 0.0) {
+            const double maxX = std::max(r, worldW - r);
+            pos.x = std::clamp(pos.x, r, maxX);
+        }
+        if (worldH > 0.0) {
+            const double maxY = std::max(r, worldH - r);
+            pos.y = std::clamp(pos.y, r, maxY);
+        }
+        resolveAgainstWalls(pos, r, walls);
+    }
+}
+
 void Tank::resolveTankOverlap(Tank &a, Tank &b, float radius, const std::vector<WallRect> &walls)
 {
     const double r = radius > 0.0f ? static_cast<double>(radius) : GameConfig{}.tankRadius;

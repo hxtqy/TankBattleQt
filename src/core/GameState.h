@@ -91,6 +91,14 @@ enum class CardId {
     AbyssArmor,
 };
 
+// Scheme B draft stages: the loser picks a catch-up normal card first, then
+// the winner may take a cursed pact.
+enum class DraftStage {
+    None,
+    LoserNormal,
+    WinnerPact,
+};
+
 inline bool isCursedCard(CardId card)
 {
     return card == CardId::WineFrenzy || card == CardId::AbyssArmor;
@@ -122,12 +130,12 @@ inline void applyCard(CardId card, TankModifiers &mod, int &sanity)
     case CardId::WineFrenzy:
         mod.cooldownMult *= 0.72f;
         mod.bulletSpeedMult *= 1.15f;
-        sanity -= 22;
+        sanity -= 30;
         break;
     case CardId::AbyssArmor:
         mod.bonusMaxHp += 1;
         mod.bonusMaxBounces += 1;
-        sanity -= 20;
+        sanity -= 28;
         break;
     }
 

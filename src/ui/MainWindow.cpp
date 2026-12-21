@@ -349,7 +349,7 @@ void MainWindow::updateRuleSubtitle()
         return;
     }
     ruleSubtitle_->setText(ruleSet_ == tank::core::RuleSet::Feast
-        ? QStringLiteral("回合结束 3 选 1 强化卡，含理智值与「酒诡」契约")
+        ? QStringLiteral("每局掉理智 · 败者追赶 · 胜者酒诡加码")
         : QStringLiteral("标准坦克对战（纯竞技）"));
 }
 

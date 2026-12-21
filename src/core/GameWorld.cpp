@@ -11,8 +11,15 @@ namespace {
 constexpr double kRoundEndDelaySeconds = 0.35;
 constexpr double kExplosionDurationSeconds = 0.4;
 constexpr int kBulletDamage = 1;
+constexpr int kNaturalSanityDrain = 15;
 constexpr std::uint32_t kInitialSeed = 0x5EED1234u;
 constexpr double kPi = 3.14159265358979323846;
+
+constexpr CardId kNormalCards[6] = {
+    CardId::SwiftTreads, CardId::HighVelocity, CardId::RapidFire,
+    CardId::ExtraBounce, CardId::ExpandedMag, CardId::TwinBarrel,
+};
+constexpr CardId kCursedCards[2] = {CardId::WineFrenzy, CardId::AbyssArmor};
 
 } // namespace
 
@@ -30,9 +37,7 @@ void GameWorld::resetMatch()
     roundStarted_ = false;
     modifiers_ = {};
     sanity_ = {100, 100};
-    hasPendingDraft_ = false;
-    pendingDraftPlayer_ = PlayerId::Player1;
-    draftChoices_.clear();
+    clearDraft();
     worldRng_ = kInitialSeed;
     bot_.reset();
     resetRound();
@@ -94,8 +99,7 @@ void GameWorld::resetRound(std::optional<std::uint32_t> seed)
     bullets_.clear();
     explosions_.clear();
     bot_.reset();
-    hasPendingDraft_ = false;
-    draftChoices_.clear();
+    clearDraft();
     roundEndTimerSec_ = 0.0;
     roundOutcome_ = RoundOutcome::None;
     roundStarted_ = true;
@@ -246,6 +250,22 @@ void GameWorld::tryFire(Tank &tank, const PlayerInput &input)
 
     if (fired > 0) {
         tank.fireCooldownSec = cooldownSec;
+
+        // Low-sanity recoil (Feast only, never on a blocked-muzzle backfire):
+        // pushes the tank backward in wall/bounds-safe substeps.
+        if (ruleSet_ == RuleSet::Feast && sanity_[index] < 60) {
+            const PlayerId shooterId =
+                index == 0 ? PlayerId::Player1 : PlayerId::Player2;
+            float dist = 6.0f + 10.0f * distortionLevel(shooterId);
+            if (mod.doubleShot) {
+                dist = std::min(dist * 1.25f, 20.0f);
+            }
+            const Vec2 backward{-std::cos(tank.angle), -std::sin(tank.angle)};
+            tank.applyDisplacement(backward * static_cast<double>(dist),
+                                   static_cast<float>(config_.tankRadius),
+                                   maze_.walls(), maze_.worldWidth(),
+                                   maze_.worldHeight());
+        }
     }
 }
 
@@ -374,15 +394,34 @@ void GameWorld::lockRoundOutcome()
     roundEndTimerSec_ = 0.0;
 
     if (ruleSet_ == RuleSet::Feast && roundOutcome_ != RoundOutcome::Draw) {
-        generateDraftChoices();
-        if (mode_ == GameMode::VsBot) {
+        // Every non-draw Feast round drains sanity from both players.
+        sanity_[0] = std::clamp(sanity_[0] - kNaturalSanityDrain, 0, 100);
+        sanity_[1] = std::clamp(sanity_[1] - kNaturalSanityDrain, 0, 100);
+
+        const bool p1Won = roundOutcome_ == RoundOutcome::Player1Wins;
+        const PlayerId winner = p1Won ? PlayerId::Player1 : PlayerId::Player2;
+        const PlayerId loser = p1Won ? PlayerId::Player2 : PlayerId::Player1;
+
+        if (mode_ == GameMode::Local2P) {
+            // Scheme B: loser picks a normal catch-up card first, then the
+            // winner decides on a cursed pact.
+            draftStage_ = DraftStage::LoserNormal;
+            pendingDraftPlayer_ = loser;
+            generateNormalDraftChoices();
+        } else if (!p1Won) {
+            // VsBot, P1 lost: P1 gets the normal catch-up draft; the bot's
+            // winner-side pact roll happens when P1's draft resolves.
+            draftStage_ = DraftStage::LoserNormal;
             pendingDraftPlayer_ = PlayerId::Player1;
+            generateNormalDraftChoices();
         } else {
-            // Local 2P: the loser gets the catch-up draft.
-            pendingDraftPlayer_ = roundOutcome_ == RoundOutcome::Player1Wins
-                ? PlayerId::Player2 : PlayerId::Player1;
+            // VsBot, P1 won: the bot (loser) immediately takes one random
+            // normal card to catch up, then P1 decides on a cursed pact.
+            autoPickBotNormalCard();
+            draftStage_ = DraftStage::WinnerPact;
+            pendingDraftPlayer_ = PlayerId::Player1;
+            generatePactDraftChoices();
         }
-        hasPendingDraft_ = true;
     }
 }
 
@@ -410,7 +449,7 @@ float GameWorld::distortionLevel(PlayerId id) const
 
 bool GameWorld::selectDraftCard(CardId card)
 {
-    if (!hasPendingDraft_) {
+    if (draftStage_ == DraftStage::None) {
         return false;
     }
     if (std::find(draftChoices_.begin(), draftChoices_.end(), card) == draftChoices_.end()) {
@@ -419,27 +458,49 @@ bool GameWorld::selectDraftCard(CardId card)
 
     const std::size_t index = tankIndex(pendingDraftPlayer_);
     applyCard(card, modifiers_[index], sanity_[index]);
-    if (mode_ == GameMode::VsBot) {
-        autoPickBotCard();
-    }
-    hasPendingDraft_ = false;
-    draftChoices_.clear();
-    resetRound();
-    return true;
+    return advanceDraft();
 }
 
 bool GameWorld::skipDraft()
 {
-    if (!hasPendingDraft_) {
+    if (draftStage_ == DraftStage::None) {
         return false;
     }
-    if (mode_ == GameMode::VsBot) {
-        autoPickBotCard();
+    return advanceDraft();
+}
+
+bool GameWorld::advanceDraft()
+{
+    if (draftStage_ == DraftStage::LoserNormal) {
+        if (mode_ == GameMode::Local2P) {
+            // Stage 2: the winner gets the cursed pact choice.
+            draftStage_ = DraftStage::WinnerPact;
+            pendingDraftPlayer_ = roundOutcome_ == RoundOutcome::Player1Wins
+                ? PlayerId::Player1 : PlayerId::Player2;
+            generatePactDraftChoices();
+            return true;
+        }
+
+        // VsBot, P1 lost: the bot (winner) rolls 50% for one random cursed
+        // card or skips it.
+        if ((nextRandom() % 2u) == 0u) {
+            const CardId cursed = kCursedCards[nextRandom() % 2u];
+            const std::size_t botIndex = tankIndex(PlayerId::Player2);
+            applyCard(cursed, modifiers_[botIndex], sanity_[botIndex]);
+        }
     }
-    hasPendingDraft_ = false;
-    draftChoices_.clear();
+
+    // WinnerPact resolved, or VsBot's loser draft finished: start next round.
+    clearDraft();
     resetRound();
     return true;
+}
+
+void GameWorld::clearDraft()
+{
+    draftStage_ = DraftStage::None;
+    pendingDraftPlayer_ = PlayerId::Player1;
+    draftChoices_.clear();
 }
 
 std::uint32_t GameWorld::nextRandom()
@@ -450,33 +511,31 @@ std::uint32_t GameWorld::nextRandom()
     return worldRng_;
 }
 
-void GameWorld::generateDraftChoices()
+void GameWorld::generateNormalDraftChoices()
 {
-    draftChoices_.clear();
-    const CardId cursed = (nextRandom() % 2u) == 0u ? CardId::WineFrenzy
-                                                    : CardId::AbyssArmor;
-    draftChoices_.push_back(cursed);
-
     std::vector<CardId> pool;
-    for (int i = 0; i < 8; ++i) {
-        const CardId card = static_cast<CardId>(i);
-        if (card != cursed) {
-            pool.push_back(card);
-        }
+    for (CardId card : kNormalCards) {
+        pool.push_back(card);
     }
-    for (int pick = 0; pick < 2; ++pick) {
-        const std::uint32_t roll =
-            nextRandom() % static_cast<std::uint32_t>(pool.size());
-        const std::size_t idx = static_cast<std::size_t>(roll);
+    draftChoices_.clear();
+    for (int pick = 0; pick < 3; ++pick) {
+        const std::size_t idx = static_cast<std::size_t>(
+            nextRandom() % static_cast<std::uint32_t>(pool.size()));
         draftChoices_.push_back(pool[idx]);
         pool.erase(pool.begin() + static_cast<std::ptrdiff_t>(idx));
     }
 }
 
-void GameWorld::autoPickBotCard()
+void GameWorld::generatePactDraftChoices()
 {
-    const CardId card =
-        static_cast<CardId>(nextRandom() % 8u);
+    draftChoices_.clear();
+    draftChoices_.push_back(CardId::WineFrenzy);
+    draftChoices_.push_back(CardId::AbyssArmor);
+}
+
+void GameWorld::autoPickBotNormalCard()
+{
+    const CardId card = kNormalCards[nextRandom() % 6u];
     const std::size_t botIndex = tankIndex(PlayerId::Player2);
     applyCard(card, modifiers_[botIndex], sanity_[botIndex]);
 }
