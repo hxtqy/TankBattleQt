@@ -1,13 +1,16 @@
 #pragma once
 
 #include <QElapsedTimer>
-#include <QPoint>
+#include <QPointF>
+#include <QPixmap>
 #include <QSet>
 #include <QTimer>
 #include <QWidget>
 
-#include "core/GameConfig.h"
-#include "core/GameState.h"
+#include <cstdint>
+#include <vector>
+
+#include "core/GameWorld.h"
 
 class QFocusEvent;
 class QKeyEvent;
@@ -28,32 +31,36 @@ protected:
     void keyReleaseEvent(QKeyEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
-    void mouseMoveEvent(QMouseEvent *event) override;
-    void leaveEvent(QEvent *event) override;
     void focusOutEvent(QFocusEvent *event) override;
 
 private slots:
     void onFrameTick();
 
 private:
+    tank::core::PlayerInput playerInput(tank::core::PlayerId player) const;
     void stepSimulation(double fixedDt);
-    tank::core::InputState player1Input() const;
-    tank::core::InputState player2Input() const;
 
-    void drawBackground(QPainter &painter) const;
-    void drawTank(QPainter &painter) const;
+    bool mazeCacheCurrent() const;
+    void rebuildMazeCache();
+    QPointF worldToScreen(const tank::core::Vec2 &point) const;
+    void drawTank(QPainter &painter, const tank::core::Tank &tank) const;
+    void drawBullet(QPainter &painter, const tank::core::Bullet &bullet) const;
+    void drawExplosions(QPainter &painter) const;
     void drawHud(QPainter &painter) const;
-    void drawPauseOverlay(QPainter &painter) const;
+    void drawOverlay(QPainter &painter) const;
 
+    tank::core::GameWorld world_;
     QElapsedTimer frameClock_;
     QTimer frameTimer_;
     QSet<int> heldKeys_;
-    QPoint mousePos_{-1, -1};
-    bool mouseInside_ = false;
     bool mouseLeftDown_ = false;
-    bool paused_ = false;
-    double turretAngleDeg_ = 0.0;
     double accumulatorSeconds_ = 0.0;
     double fps_ = 0.0;
     double frameTimeMs_ = 0.0;
+
+    QPixmap mazeCache_;
+    double mazeScale_ = 1.0;
+    QPointF mazeOffset_{0.0, 0.0};
+    std::uint32_t cachedMazeSeed_ = 0;
+    std::vector<tank::core::WallRect> cachedWalls_;
 };

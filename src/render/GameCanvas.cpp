@@ -4,80 +4,48 @@
 #include <QColor>
 #include <QFocusEvent>
 #include <QFont>
-#include <QFontMetrics>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
+#include <QPointF>
 #include <QRectF>
 #include <QString>
 #include <QtGlobal>
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+
+#include "core/Bullet.h"
+#include "core/GameConfig.h"
+#include "core/GameState.h"
+#include "core/Maze.h"
+#include "core/Tank.h"
+#include "core/Vec2.h"
+
+namespace core = tank::core;
 
 namespace {
 
 const QColor kBackground(13, 21, 33);
-const QColor kGrid(27, 43, 62);
-const QColor kPanelFill(14, 25, 40, 238);
-const QColor kPanelBorder(45, 65, 90);
+const QColor kPlayfield(19, 30, 46);
+const QColor kWallFill(71, 90, 118);
+const QColor kWallBorder(132, 160, 196);
+const QColor kP1Body(56, 189, 248);
+const QColor kP2Body(251, 146, 60);
+const QColor kP1Bullet(186, 230, 253);
+const QColor kP2Bullet(254, 215, 170);
+const QColor kExplosion(251, 191, 36);
+const QColor kHudBackground(9, 16, 28, 240);
+const QColor kHudBorder(45, 65, 90);
 const QColor kTextPrimary(241, 245, 249);
-const QColor kTextSecondary(148, 163, 184);
-const QColor kAccentCyan(56, 189, 248);
-const QColor kAccentAmber(251, 191, 36);
-const QColor kPillIdleFill(20, 33, 50);
-const QColor kPillIdleBorder(51, 65, 85);
-const QColor kPillIdleText(148, 163, 184);
+const QColor kTextMuted(148, 163, 184);
+const QColor kOverlay(3, 7, 18, 190);
 
-QFont uiFont(int pixelSize, bool bold = false)
-{
-    QFont font(QStringLiteral("Microsoft YaHei UI"));
-    font.setPixelSize(pixelSize);
-    font.setBold(bold);
-    return font;
-}
-
-QFont monoFont(int pixelSize, bool bold = false)
-{
-    QFont font(QStringLiteral("Consolas"));
-    font.setPixelSize(pixelSize);
-    font.setBold(bold);
-    font.setStyleHint(QFont::Monospace);
-    return font;
-}
-
-QPoint mousePosition(const QMouseEvent *event)
-{
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    return event->position().toPoint();
-#else
-    return event->localPos().toPoint();
-#endif
-}
-
-void drawPill(QPainter &painter, qreal &x, qreal y, const QString &label,
-              bool active, const QColor &accent)
-{
-    const QFont font = uiFont(12, true);
-    painter.setFont(font);
-    const QFontMetrics metrics(font);
-    const qreal width = std::max<qreal>(38.0, metrics.horizontalAdvance(label) + 22.0);
-    const QRectF rect(x, y, width, 28.0);
-
-    if (active) {
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(accent);
-    } else {
-        painter.setPen(QPen(kPillIdleBorder, 1.0));
-        painter.setBrush(kPillIdleFill);
-    }
-    painter.drawRoundedRect(rect, 7.0, 7.0);
-
-    painter.setPen(active ? QColor(8, 15, 24) : kPillIdleText);
-    painter.drawText(rect, Qt::AlignCenter, label);
-    x += width + 8.0;
-}
+constexpr double kHudHeight = 50.0;
+constexpr double kMazeMargin = 16.0;
+constexpr double kPi = 3.14159265358979323846;
 
 } // namespace
 
@@ -86,13 +54,12 @@ GameCanvas::GameCanvas(QWidget *parent)
 {
     setObjectName(QStringLiteral("gameCanvas"));
     setFocusPolicy(Qt::StrongFocus);
-    setMouseTracking(true);
     setAttribute(Qt::WA_OpaquePaintEvent, true);
 
     frameTimer_.setTimerType(Qt::PreciseTimer);
     connect(&frameTimer_, &QTimer::timeout, this, &GameCanvas::onFrameTick);
     frameClock_.start();
-    frameTimer_.start(tank::core::TimerIntervalMs);
+    frameTimer_.start(core::TimerIntervalMs);
 }
 
 void GameCanvas::paintEvent(QPaintEvent *)
@@ -101,12 +68,19 @@ void GameCanvas::paintEvent(QPaintEvent *)
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setRenderHint(QPainter::TextAntialiasing, true);
 
-    drawBackground(painter);
-    drawTank(painter);
-    drawHud(painter);
-    if (paused_) {
-        drawPauseOverlay(painter);
+    if (!mazeCacheCurrent()) {
+        rebuildMazeCache();
     }
+    painter.drawPixmap(0, 0, mazeCache_);
+
+    drawTank(painter, world_.tank(core::PlayerId::Player1));
+    drawTank(painter, world_.tank(core::PlayerId::Player2));
+    for (const core::Bullet &bullet : world_.bullets()) {
+        drawBullet(painter, bullet);
+    }
+    drawExplosions(painter);
+    drawHud(painter);
+    drawOverlay(painter);
 }
 
 void GameCanvas::keyPressEvent(QKeyEvent *event)
@@ -117,11 +91,30 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
     }
 
     if (event->key() == Qt::Key_Escape) {
-        paused_ = !paused_;
+        world_.togglePause();
         accumulatorSeconds_ = 0.0;
         update();
         event->accept();
         return;
+    }
+
+    if (event->key() == Qt::Key_R) {
+        world_.resetRound();
+        accumulatorSeconds_ = 0.0;
+        update();
+        event->accept();
+        return;
+    }
+
+    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter
+        || event->key() == Qt::Key_Space) {
+        if (world_.roundOutcome() != core::RoundOutcome::None) {
+            world_.resetRound();
+            accumulatorSeconds_ = 0.0;
+            update();
+            event->accept();
+            return;
+        }
     }
 
     heldKeys_.insert(event->key());
@@ -136,9 +129,7 @@ void GameCanvas::keyReleaseEvent(QKeyEvent *event)
         return;
     }
 
-    if (event->key() != Qt::Key_Escape) {
-        heldKeys_.remove(event->key());
-    }
+    heldKeys_.remove(event->key());
     update();
     event->accept();
 }
@@ -146,9 +137,6 @@ void GameCanvas::keyReleaseEvent(QKeyEvent *event)
 void GameCanvas::mousePressEvent(QMouseEvent *event)
 {
     setFocus(Qt::MouseFocusReason);
-    mousePos_ = mousePosition(event);
-    mouseInside_ = rect().contains(mousePos_);
-
     if (event->button() == Qt::LeftButton) {
         mouseLeftDown_ = true;
     }
@@ -158,29 +146,11 @@ void GameCanvas::mousePressEvent(QMouseEvent *event)
 
 void GameCanvas::mouseReleaseEvent(QMouseEvent *event)
 {
-    mousePos_ = mousePosition(event);
-    mouseInside_ = rect().contains(mousePos_);
-
     if (event->button() == Qt::LeftButton) {
         mouseLeftDown_ = false;
     }
     update();
     event->accept();
-}
-
-void GameCanvas::mouseMoveEvent(QMouseEvent *event)
-{
-    mousePos_ = mousePosition(event);
-    mouseInside_ = rect().contains(mousePos_);
-    update();
-    event->accept();
-}
-
-void GameCanvas::leaveEvent(QEvent *event)
-{
-    mouseInside_ = false;
-    update();
-    QWidget::leaveEvent(event);
 }
 
 void GameCanvas::focusOutEvent(QFocusEvent *event)
@@ -200,230 +170,306 @@ void GameCanvas::onFrameTick()
     frameTimeMs_ = rawDt * 1000.0;
     fps_ = rawDt > 0.000001 ? 1.0 / rawDt : 0.0;
 
-    const double simulationDt = std::clamp(rawDt, 0.0, tank::core::MaxFrameDtSeconds);
-    if (paused_) {
+    const double simulationDt = std::clamp(rawDt, 0.0, core::MaxFrameDtSeconds);
+    if (world_.paused()) {
         accumulatorSeconds_ = 0.0;
     } else {
         accumulatorSeconds_ += simulationDt;
-        while (accumulatorSeconds_ >= tank::core::FixedStepSeconds) {
-            stepSimulation(tank::core::FixedStepSeconds);
-            accumulatorSeconds_ -= tank::core::FixedStepSeconds;
+        while (accumulatorSeconds_ >= core::FixedStepSeconds) {
+            stepSimulation(core::FixedStepSeconds);
+            accumulatorSeconds_ -= core::FixedStepSeconds;
         }
     }
 
     update();
 }
 
+core::PlayerInput GameCanvas::playerInput(core::PlayerId player) const
+{
+    core::PlayerInput input;
+    input.player = player;
+
+    if (player == core::PlayerId::Player1) {
+        // Tank::applyMovement: moveX steers, moveY is throttle.
+        input.moveX = (heldKeys_.contains(Qt::Key_Right) ? 1.0 : 0.0)
+                      - (heldKeys_.contains(Qt::Key_Left) ? 1.0 : 0.0);
+        input.moveY = (heldKeys_.contains(Qt::Key_Up) ? 1.0 : 0.0)
+                      - (heldKeys_.contains(Qt::Key_Down) ? 1.0 : 0.0);
+        input.fire = mouseLeftDown_ || heldKeys_.contains(Qt::Key_M);
+    } else {
+        input.moveX = (heldKeys_.contains(Qt::Key_D) ? 1.0 : 0.0)
+                      - (heldKeys_.contains(Qt::Key_A) ? 1.0 : 0.0);
+        input.moveY = (heldKeys_.contains(Qt::Key_W) ? 1.0 : 0.0)
+                      - (heldKeys_.contains(Qt::Key_S) ? 1.0 : 0.0);
+        input.fire = heldKeys_.contains(Qt::Key_Q);
+    }
+
+    return input;
+}
+
 void GameCanvas::stepSimulation(double fixedDt)
 {
-    const tank::core::InputState p1 = player1Input();
-    const tank::core::InputState p2 = player2Input();
-    const bool rotateLeft = p1.left || p2.left;
-    const bool rotateRight = p1.right || p2.right;
-    const int direction = (rotateRight ? 1 : 0) - (rotateLeft ? 1 : 0);
+    const core::PlayerInput p1 = playerInput(core::PlayerId::Player1);
+    const core::PlayerInput p2 = playerInput(core::PlayerId::Player2);
+    world_.step(fixedDt, p1, p2);
+}
 
-    if (direction == 0) {
+bool GameCanvas::mazeCacheCurrent() const
+{
+    if (mazeCache_.isNull() || mazeCache_.size() != size()) {
+        return false;
+    }
+
+    const core::Maze &maze = world_.maze();
+    if (maze.seed() != cachedMazeSeed_) {
+        return false;
+    }
+
+    const std::vector<core::WallRect> &walls = maze.walls();
+    if (walls.size() != cachedWalls_.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < walls.size(); ++i) {
+        const core::WallRect &a = walls[i];
+        const core::WallRect &b = cachedWalls_[i];
+        if (a.x != b.x || a.y != b.y || a.w != b.w || a.h != b.h) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void GameCanvas::rebuildMazeCache()
+{
+    if (width() <= 0 || height() <= 0) {
+        mazeCache_ = QPixmap();
         return;
     }
 
-    turretAngleDeg_ += static_cast<double>(direction)
-        * tank::core::TurretRotationSpeedDegPerSecond * fixedDt;
-    if (turretAngleDeg_ >= 360.0) {
-        turretAngleDeg_ -= 360.0;
-    } else if (turretAngleDeg_ < 0.0) {
-        turretAngleDeg_ += 360.0;
+    mazeCache_ = QPixmap(size());
+    mazeCache_.fill(kBackground);
+
+    QPainter painter(&mazeCache_);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    const core::Maze &maze = world_.maze();
+    const double worldWidth = std::max(1.0, maze.worldWidth());
+    const double worldHeight = std::max(1.0, maze.worldHeight());
+    const double availableWidth = std::max(
+        1.0, static_cast<double>(width()) - 2.0 * kMazeMargin);
+    const double availableHeight = std::max(
+        1.0, static_cast<double>(height()) - kHudHeight - 2.0 * kMazeMargin);
+
+    mazeScale_ = std::min(availableWidth / worldWidth, availableHeight / worldHeight);
+    if (!(mazeScale_ > 0.0) || !std::isfinite(mazeScale_)) {
+        mazeScale_ = 1.0;
     }
-}
 
-tank::core::InputState GameCanvas::player1Input() const
-{
-    tank::core::InputState state;
-    state.up = heldKeys_.contains(Qt::Key_Up);
-    state.down = heldKeys_.contains(Qt::Key_Down);
-    state.left = heldKeys_.contains(Qt::Key_Left);
-    state.right = heldKeys_.contains(Qt::Key_Right);
-    state.fire = mouseLeftDown_ || heldKeys_.contains(Qt::Key_M);
-    return state;
-}
+    mazeOffset_ = QPointF(
+        (static_cast<double>(width()) - worldWidth * mazeScale_) * 0.5,
+        kHudHeight
+            + (static_cast<double>(height()) - kHudHeight - worldHeight * mazeScale_) * 0.5);
 
-tank::core::InputState GameCanvas::player2Input() const
-{
-    tank::core::InputState state;
-    state.up = heldKeys_.contains(Qt::Key_W);
-    state.down = heldKeys_.contains(Qt::Key_S);
-    state.left = heldKeys_.contains(Qt::Key_A);
-    state.right = heldKeys_.contains(Qt::Key_D);
-    state.fire = heldKeys_.contains(Qt::Key_Q);
-    return state;
-}
+    const QRectF field(mazeOffset_.x(), mazeOffset_.y(),
+                       worldWidth * mazeScale_, worldHeight * mazeScale_);
+    painter.fillRect(field, kPlayfield);
 
-void GameCanvas::drawBackground(QPainter &painter) const
-{
-    painter.fillRect(rect(), kBackground);
-
-    painter.setPen(QPen(kGrid, 1.0));
-    constexpr int gridSpacing = 40;
-    for (int x = 0; x <= width(); x += gridSpacing) {
-        painter.drawLine(x, 0, x, height());
+    painter.setPen(QPen(kWallBorder, 1.0));
+    painter.setBrush(kWallFill);
+    for (const core::WallRect &wall : maze.walls()) {
+        const QRectF rect(mazeOffset_.x() + wall.x * mazeScale_,
+                          mazeOffset_.y() + wall.y * mazeScale_,
+                          wall.w * mazeScale_, wall.h * mazeScale_);
+        painter.drawRect(rect);
     }
-    for (int y = 0; y <= height(); y += gridSpacing) {
-        painter.drawLine(0, y, width(), y);
-    }
+
+    cachedMazeSeed_ = maze.seed();
+    cachedWalls_ = maze.walls();
 }
 
-void GameCanvas::drawTank(QPainter &painter) const
+QPointF GameCanvas::worldToScreen(const core::Vec2 &point) const
 {
-    const QPointF center(width() * 0.5, height() * 0.5 - 22.0);
-    const qreal scale = std::clamp(
-        std::min(width() / 1280.0, height() / 800.0), 0.65, 1.15);
+    return QPointF(mazeOffset_.x() + point.x * mazeScale_,
+                   mazeOffset_.y() + point.y * mazeScale_);
+}
+
+void GameCanvas::drawTank(QPainter &painter, const core::Tank &tank) const
+{
+    if (!tank.alive) {
+        return;
+    }
+
+    const bool isPlayer1 = tank.id == world_.tank(core::PlayerId::Player1).id;
+    const QColor body = isPlayer1 ? kP1Body : kP2Body;
+    const double radius = world_.config().tankRadius * mazeScale_;
+    const double barrelLength = world_.config().tankBarrelLength * mazeScale_;
 
     painter.save();
-    painter.translate(center);
-    painter.rotate(turretAngleDeg_);
-    painter.scale(scale, scale);
+    painter.translate(worldToScreen(tank.pos));
+    painter.rotate(tank.angle * 180.0 / kPi);
 
-    // Treads
+    painter.setPen(QPen(body.darker(150), std::max(1.0, radius * 0.12)));
+    painter.setBrush(QColor(body.red(), body.green(), body.blue(), 95));
+    painter.drawEllipse(QPointF(0.0, 0.0), radius, radius);
+
+    painter.setPen(QPen(body.lighter(125), std::max(2.0, radius * 0.32),
+                        Qt::SolidLine, Qt::RoundCap));
+    painter.drawLine(QPointF(0.0, 0.0), QPointF(barrelLength, 0.0));
+
     painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(8, 14, 22));
-    painter.drawRoundedRect(QRectF(-66, -57, 132, 27), 9.0, 9.0);
-    painter.drawRoundedRect(QRectF(-66, 30, 132, 27), 9.0, 9.0);
-
-    painter.setPen(QPen(QColor(45, 62, 82), 2.0));
-    for (int x = -54; x <= 54; x += 12) {
-        painter.drawLine(QPointF(x, -54), QPointF(x, -33));
-        painter.drawLine(QPointF(x, 33), QPointF(x, 54));
-    }
-
-    // Chassis
-    painter.setPen(QPen(QColor(125, 211, 252), 2.5));
-    painter.setBrush(QColor(31, 58, 77));
-    painter.drawRoundedRect(QRectF(-50, -38, 100, 76), 14.0, 14.0);
-
-    // Barrel
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(147, 197, 253));
-    painter.drawRoundedRect(QRectF(22, -8, 96, 16), 5.0, 5.0);
-    painter.setBrush(QColor(30, 41, 59));
-    painter.drawRoundedRect(QRectF(104, -11, 16, 22), 4.0, 4.0);
-
-    // Turret
-    painter.setPen(QPen(QColor(186, 230, 253), 2.0));
-    painter.setBrush(QColor(42, 77, 99));
-    painter.drawEllipse(QPointF(0, 0), 34.0, 34.0);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(125, 211, 252));
-    painter.drawEllipse(QPointF(0, 0), 10.0, 10.0);
+    painter.setBrush(body);
+    painter.drawEllipse(QPointF(0.0, 0.0), std::max(2.0, radius * 0.34),
+                        std::max(2.0, radius * 0.34));
 
     painter.restore();
 }
 
-void GameCanvas::drawHud(QPainter &painter) const
+void GameCanvas::drawBullet(QPainter &painter, const core::Bullet &bullet) const
 {
-    const int margin = 28;
-    const int panelHeight = 146;
-    const QRectF hud(margin, height() - margin - panelHeight,
-                     width() - 2.0 * margin, panelHeight);
+    if (!bullet.alive) {
+        return;
+    }
 
-    // Left title and mixed-language status banner.
-    painter.setPen(kTextPrimary);
-    painter.setFont(uiFont(25, true));
-    painter.drawText(QPointF(margin, 48.0), QStringLiteral("坦克大战 · Tank Battle"));
+    const bool fromPlayer1 = bullet.ownerId == world_.tank(core::PlayerId::Player1).id;
+    const QColor color = fromPlayer1 ? kP1Bullet : kP2Bullet;
+    const double radius = std::max(2.0, bullet.radius * mazeScale_);
 
-    const QString statusText = paused_
-        ? QStringLiteral("状态 Status: 已暂停 Paused")
-        : QStringLiteral("状态 Status: 运行中 Running");
-    painter.setFont(uiFont(13));
-    painter.setPen(kTextSecondary);
-    painter.drawText(
-        QPointF(margin, 74.0),
-        QStringLiteral("Phase 0 冒烟测试 · Smoke Test Harness   |   %1").arg(statusText));
-
-    // FPS / frame-time panel in the top-right corner.
-    const QRectF fpsBox(width() - margin - 192.0, 24.0, 192.0, 60.0);
-    painter.setPen(QPen(kPanelBorder, 1.2));
-    painter.setBrush(QColor(15, 25, 40, 232));
-    painter.drawRoundedRect(fpsBox, 10.0, 10.0);
-
-    painter.setFont(monoFont(13, true));
-    painter.setPen(kAccentCyan);
-    painter.drawText(fpsBox.adjusted(12.0, 7.0, -12.0, -29.0),
-                     Qt::AlignLeft | Qt::AlignVCenter,
-                     QStringLiteral("FPS %1").arg(fps_, 0, 'f', 1));
-    painter.setPen(QColor(203, 213, 225));
-    painter.drawText(fpsBox.adjusted(12.0, 29.0, -12.0, -7.0),
-                     Qt::AlignLeft | Qt::AlignVCenter,
-                     QStringLiteral("FRAME %1 ms").arg(frameTimeMs_, 0, 'f', 2));
-
-    // Bottom input HUD panel.
-    painter.setPen(QPen(kPanelBorder, 1.2));
-    painter.setBrush(kPanelFill);
-    painter.drawRoundedRect(hud, 14.0, 14.0);
-
-    const tank::core::InputState p1 = player1Input();
-    const tank::core::InputState p2 = player2Input();
-    const qreal columnWidth = hud.width() / 2.0;
-    const qreal leftX = hud.left() + 22.0;
-    const qreal rightX = hud.left() + columnWidth + 22.0;
-    const qreal pillY = hud.top() + 48.0;
-
-    painter.setFont(uiFont(13, true));
-    painter.setPen(kAccentCyan);
-    painter.drawText(QPointF(leftX, hud.top() + 30.0),
-                     QStringLiteral("P1  ·  Arrow Keys  +  LMB / M"));
-    painter.setPen(kAccentAmber);
-    painter.drawText(QPointF(rightX, hud.top() + 30.0),
-                     QStringLiteral("P2  ·  W S A D  +  Q"));
-
-    qreal x = leftX;
-    drawPill(painter, x, pillY, QStringLiteral("UP"), p1.up, kAccentCyan);
-    drawPill(painter, x, pillY, QStringLiteral("DOWN"), p1.down, kAccentCyan);
-    drawPill(painter, x, pillY, QStringLiteral("LEFT"), p1.left, kAccentCyan);
-    drawPill(painter, x, pillY, QStringLiteral("RIGHT"), p1.right, kAccentCyan);
-    drawPill(painter, x, pillY, QStringLiteral("LMB"), mouseLeftDown_, kAccentCyan);
-    drawPill(painter, x, pillY, QStringLiteral("M"), heldKeys_.contains(Qt::Key_M),
-             kAccentCyan);
-
-    x = rightX;
-    drawPill(painter, x, pillY, QStringLiteral("W"), p2.up, kAccentAmber);
-    drawPill(painter, x, pillY, QStringLiteral("S"), p2.down, kAccentAmber);
-    drawPill(painter, x, pillY, QStringLiteral("A"), p2.left, kAccentAmber);
-    drawPill(painter, x, pillY, QStringLiteral("D"), p2.right, kAccentAmber);
-    drawPill(painter, x, pillY, QStringLiteral("Q"), p2.fire, kAccentAmber);
-
-    // Footer separator and live cursor feedback.
-    painter.setPen(QPen(QColor(34, 52, 74), 1.0));
-    painter.drawLine(QPointF(hud.left() + 22.0, hud.top() + 96.0),
-                     QPointF(hud.right() - 22.0, hud.top() + 96.0));
-
-    painter.setFont(uiFont(12));
-    painter.setPen(kTextSecondary);
-    const QString lmbText = mouseLeftDown_ ? QStringLiteral("DOWN") : QStringLiteral("UP");
-    const QString cursorText = mouseInside_
-        ? QStringLiteral("光标 Cursor: (%1, %2)   |   LMB: %3")
-              .arg(mousePos_.x())
-              .arg(mousePos_.y())
-              .arg(lmbText)
-        : QStringLiteral("光标 Cursor: outside   |   LMB: %1").arg(lmbText);
-    painter.drawText(QPointF(hud.left() + 22.0, hud.top() + 128.0), cursorText);
-
-    const QString hintText = paused_
-        ? QStringLiteral("Esc 恢复 Resume")
-        : QStringLiteral("Left/Right · A/D 旋转 Rotate   |   Esc 暂停 Pause");
-    painter.drawText(QRectF(hud.left(), hud.top() + 106.0, hud.width() - 22.0, 26.0),
-                     Qt::AlignRight | Qt::AlignVCenter, hintText);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    painter.drawEllipse(worldToScreen(bullet.pos), radius, radius);
 }
 
-void GameCanvas::drawPauseOverlay(QPainter &painter) const
+void GameCanvas::drawExplosions(QPainter &painter) const
 {
-    painter.fillRect(rect(), QColor(3, 7, 18, 188));
+    for (const core::ExplosionEffect &explosion : world_.explosions()) {
+        const double duration = explosion.durationSeconds > 1e-9
+            ? explosion.durationSeconds
+            : 0.4;
+        const double progress = std::clamp(explosion.ageSeconds / duration, 0.0, 1.0);
+        const double radius = std::max(
+            1.0, explosion.radius * mazeScale_ * (0.25 + 0.75 * progress));
+        const int alpha = static_cast<int>(200.0 * (1.0 - progress));
 
-    painter.setFont(uiFont(54, true));
-    painter.setPen(kTextPrimary);
-    painter.drawText(rect(), Qt::AlignCenter, QStringLiteral("PAUSED"));
+        QColor fill = kExplosion;
+        fill.setAlpha(alpha);
+        QColor outline = kExplosion;
+        outline.setAlpha(alpha);
 
-    painter.setFont(uiFont(16));
-    painter.setPen(QColor(191, 219, 254));
-    painter.drawText(QRectF(0.0, height() / 2.0 + 38.0, width(), 36.0),
-                     Qt::AlignHCenter | Qt::AlignTop,
-                     QStringLiteral("已暂停 · Press Esc to resume"));
+        painter.setPen(QPen(outline, 2.0));
+        painter.setBrush(fill);
+        painter.drawEllipse(worldToScreen(explosion.position), radius, radius);
+    }
+}
+
+void GameCanvas::drawHud(QPainter &painter) const
+{
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(kHudBackground);
+    painter.drawRect(QRectF(0.0, 0.0, static_cast<double>(width()), kHudHeight));
+
+    painter.setPen(QPen(kHudBorder, 1.0));
+    painter.drawLine(QPointF(0.0, kHudHeight),
+                     QPointF(static_cast<double>(width()), kHudHeight));
+
+    const core::Tank &p1 = world_.tank(core::PlayerId::Player1);
+    const core::Tank &p2 = world_.tank(core::PlayerId::Player2);
+    const int maxActive = world_.config().maxActiveBullets;
+
+    QFont statsFont(QStringLiteral("Consolas"));
+    statsFont.setPixelSize(12);
+    statsFont.setBold(true);
+    painter.setFont(statsFont);
+
+    const double gap = 12.0;
+    const double fpsWidth = 200.0;
+    const double statsTop = 5.0;
+    const double statsHeight = 18.0;
+    const double columnWidth =
+        (static_cast<double>(width()) - 2.0 * gap - fpsWidth) * 0.5;
+
+    painter.setPen(kP1Body);
+    painter.drawText(QRectF(gap, statsTop, columnWidth, statsHeight),
+                     Qt::AlignLeft | Qt::AlignVCenter,
+                     QStringLiteral("P1  HP %1/%2  AMMO %3/%4  SCORE %5")
+                         .arg(p1.hp)
+                         .arg(p1.maxHp)
+                         .arg(p1.activeBullets)
+                         .arg(maxActive)
+                         .arg(world_.scores()[0]));
+
+    painter.setPen(kP2Body);
+    painter.drawText(QRectF(gap + columnWidth, statsTop, columnWidth, statsHeight),
+                     Qt::AlignLeft | Qt::AlignVCenter,
+                     QStringLiteral("P2  HP %1/%2  AMMO %3/%4  SCORE %5")
+                         .arg(p2.hp)
+                         .arg(p2.maxHp)
+                         .arg(p2.activeBullets)
+                         .arg(maxActive)
+                         .arg(world_.scores()[1]));
+
+    painter.setPen(kTextMuted);
+    painter.drawText(
+        QRectF(static_cast<double>(width()) - gap - fpsWidth, statsTop,
+               fpsWidth, statsHeight),
+        Qt::AlignRight | Qt::AlignVCenter,
+        QStringLiteral("FPS %1  %2 ms").arg(fps_, 0, 'f', 1).arg(frameTimeMs_, 0, 'f', 2));
+
+    QFont hintFont(QStringLiteral("Microsoft YaHei UI"));
+    hintFont.setPixelSize(11);
+    painter.setFont(hintFont);
+    painter.setPen(kTextMuted);
+    painter.drawText(
+        QRectF(gap, 26.0, static_cast<double>(width()) - 2.0 * gap, 18.0),
+        Qt::AlignLeft | Qt::AlignVCenter,
+        QStringLiteral("P1: Up/Down move, Left/Right rotate, LMB/M fire   |   "
+                       "P2: W/S move, A/D rotate, Q fire   |   Esc pause   |   "
+                       "R reset   |   Enter/Space next round"));
+}
+
+void GameCanvas::drawOverlay(QPainter &painter) const
+{
+    QString title;
+    QString subtitle;
+    QColor titleColor = kTextPrimary;
+
+    if (world_.paused()) {
+        title = QStringLiteral("PAUSED");
+        subtitle = QStringLiteral("Press Esc to resume");
+    } else if (world_.roundOutcome() != core::RoundOutcome::None) {
+        switch (world_.roundOutcome()) {
+        case core::RoundOutcome::Player1Wins:
+            title = QStringLiteral("P1 WINS");
+            titleColor = kP1Body;
+            break;
+        case core::RoundOutcome::Player2Wins:
+            title = QStringLiteral("P2 WINS");
+            titleColor = kP2Body;
+            break;
+        case core::RoundOutcome::Draw:
+            title = QStringLiteral("DRAW");
+            break;
+        case core::RoundOutcome::None:
+            return;
+        }
+        subtitle = QStringLiteral("Press Enter or Space for next round  ·  R to reset");
+    } else {
+        return;
+    }
+
+    painter.fillRect(rect(), kOverlay);
+
+    QFont titleFont(QStringLiteral("Microsoft YaHei UI"));
+    titleFont.setPixelSize(48);
+    titleFont.setBold(true);
+    painter.setFont(titleFont);
+    painter.setPen(titleColor);
+    painter.drawText(QRectF(0.0, height() * 0.5 - 58.0, static_cast<double>(width()), 62.0),
+                     Qt::AlignCenter, title);
+
+    QFont subtitleFont(QStringLiteral("Microsoft YaHei UI"));
+    subtitleFont.setPixelSize(14);
+    painter.setFont(subtitleFont);
+    painter.setPen(QColor(203, 213, 225));
+    painter.drawText(QRectF(0.0, height() * 0.5 + 8.0, static_cast<double>(width()), 32.0),
+                     Qt::AlignCenter, subtitle);
 }

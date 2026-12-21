@@ -145,3 +145,28 @@ Runtime smoke check:
 
 - Phase 1B-2 changes are uncommitted pending review.
 - `GameCanvas` does not yet render `GameWorld` state; gameplay input mapping to `PlayerInput.moveX/moveY` is not wired.
+
+## Phase 1C — GameCanvas Wired to GameWorld (Local 2P)
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Status:** Builds and launches; gameplay loop and core tests pass.
+- **Scope:** Local 2P wiring only; no menus, Settings dialog, A*, QtNetwork/LLM, or art polish.
+
+### Files
+
+- `src/render/GameCanvas.h` / `GameCanvas.cpp` — owns `GameWorld`; 16 ms `Qt::PreciseTimer` + `QElapsedTimer` fixed-step loop (dt clamped 0.05 s); key/LMB/focus handling; P1/P2 controls, Esc pause, R reset, Enter/Space next round; cached offscreen maze/background `QPixmap` with uniform scale and centered offset; modular `rebuildMazeCache()`, `drawTank()`, `drawBullet()`, `drawExplosions()`, `drawHud()`, `drawOverlay()` using plain shapes.
+- `src/ui/MainWindow.cpp` — window title set to `"Tank Battle - Qt C++ (Phase 1 Local 2P)"`.
+- `DEV_LOG.md` — this entry.
+- `src/core/` — unchanged.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` with MinGW/Qt6 `bin` on `PATH` → exit `0`, no warnings.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Deploy: `windeployqt6.exe --release "build\TankBattleQt.exe"` → exit `0`.
+- Smoke: launched `TankBattleQt.exe` for 3 s; process alive and responding, title `"Tank Battle - Qt C++ (Phase 1 Local 2P)"`; closed via main window → graceful exit code `0`.
+
+### Known gaps
+
+- Phase 1C changes are uncommitted pending review.
+- Manual gameplay checklist (movement, rotation, firing, pause, reset, round overlay) has not been interactively played beyond the launch smoke test.
