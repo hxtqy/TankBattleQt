@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/GameWorld.h"
+#include "ui/ControlSettings.h"
 
 class QFocusEvent;
 class QKeyEvent;
@@ -24,6 +25,12 @@ class GameCanvas final : public QWidget
 
 public:
     explicit GameCanvas(QWidget *parent = nullptr);
+
+    void setMode(tank::core::GameMode mode);
+    void applySettings(const ControlSettings &settings, int fireCooldownMs, int tankMaxHp);
+
+signals:
+    void returnToMenuRequested();
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -52,6 +59,7 @@ private:
     tank::core::GameWorld world_;
     QElapsedTimer frameClock_;
     QTimer frameTimer_;
+    ControlSettings controls_;
     QSet<int> heldKeys_;
     bool mouseLeftDown_ = false;
     double accumulatorSeconds_ = 0.0;

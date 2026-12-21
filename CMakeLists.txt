@@ -46,6 +46,9 @@ add_executable(TankBattleQt
     src/ui/MainWindow.h
     src/render/GameCanvas.cpp
     src/render/GameCanvas.h
+    src/ui/ControlSettings.h
+    src/ui/SettingsDialog.cpp
+    src/ui/SettingsDialog.h
     src/core/GameConfig.h
     src/core/GameState.h
 )

@@ -39,6 +39,15 @@ void GameWorld::setMode(GameMode mode)
     resetMatch();
 }
 
+void GameWorld::updateRules(float fireCooldownSec, int tankMaxHp)
+{
+    const double cooldown = std::isfinite(fireCooldownSec)
+        ? std::max(0.05, static_cast<double>(fireCooldownSec))
+        : 0.05;
+    config_.fireCooldownSec = cooldown;
+    config_.tankMaxHp = std::clamp(tankMaxHp, 1, 10);
+}
+
 void GameWorld::resetRound(std::optional<std::uint32_t> seed)
 {
     if (roundStarted_ && roundOutcome_ != RoundOutcome::None) {

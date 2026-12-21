@@ -25,6 +25,7 @@ public:
     void resetMatch();
     void setMode(GameMode mode);
     GameMode mode() const { return mode_; }
+    void updateRules(float fireCooldownSec, int tankMaxHp);
     void togglePause();
     void step(double dt, const PlayerInput &p1, const PlayerInput &p2);
 

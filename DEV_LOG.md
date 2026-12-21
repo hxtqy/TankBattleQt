@@ -230,3 +230,35 @@ Runtime smoke check:
 
 - Phase 2B changes are uncommitted/unpushed pending review.
 - F1/F2 mode switching and VsBot gameplay were verified by build/tests and a launch smoke only, not interactively played.
+
+## Phase 2C — Default HP Fix + Main Menu & Settings Dialog (MVP)
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `1c181b9` — "Phase 2B: wire VsBot mode and sanity checks" (local only).
+- **Status:** Builds, tests pass, deploys, and smoke-launches on the menu page.
+- **Scope:** Minimal menu/settings UI and default rules only; no art/QSS polish, LLM/QtNetwork, or items/themes.
+
+### Files
+
+- `src/core/GameConfig.h` — default `DefaultTankMaxHp` changed from `100` to `1` (1-hit kill by default).
+- `src/core/GameWorld.h` / `GameWorld.cpp` — added `updateRules(float fireCooldownSec, int tankMaxHp)`: clamps cooldown to `>= 0.05 s` and HP to `1..10`.
+- `src/ui/ControlSettings.h` — `ControlSettings` default key codes (P1 arrows + `M` + LMB toggle; P2 `WASD` + `Q`) and `GameSettings` (cooldown ms + max HP).
+- `src/ui/SettingsDialog.h` / `SettingsDialog.cpp` — plain `QDialog` form with `QKeySequenceEdit` per action, P1 LMB-fire checkbox, fire-interval `50..2000 ms`, hits-to-kill `1..10`, OK/Cancel, and empty-key guard warning.
+- `src/render/GameCanvas.h` / `GameCanvas.cpp` — stores `ControlSettings`, reads keys from it; added `setMode()`, `applySettings(...)`, and `returnToMenuRequested()` (F10); HUD/overlay note F10 menu.
+- `src/ui/MainWindow.h` / `MainWindow.cpp` — `QStackedWidget`: page 0 menu (title + VsBot/Local 2P/Settings/Quit buttons + key hint), page 1 game with thin top strip (`Menu`/`Settings`, `Qt::NoFocus`) above `GameCanvas`; window title `"Tank Battle - Qt C++ (Phase 2C MVP)"`.
+- `CMakeLists.txt` — added `SettingsDialog` sources/header and `ControlSettings.h` to the app target.
+- `tests/core_tests.cpp` — unchanged (no test assumed `tankMaxHp == 100`; explicit `tankMaxHp = 2` survival test kept).
+- `DEV_LOG.md` — this entry.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` with MinGW/Qt6 `bin` on `PATH` → exit `0`, no warnings.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Deploy: `windeployqt6.exe --release "build\TankBattleQt.exe"` → exit `0`.
+- Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
+- Launch smoke: alive/responding after 3 s with title `"Tank Battle - Qt C++ (Phase 2C MVP)"`, closed via main window → exit `0`.
+
+### Known gaps
+
+- Phase 2C changes are uncommitted/unpushed pending review.
+- Menu buttons, Settings dialog edits, key rebinding, and default 1-hit gameplay were not interactively walked through beyond the launch smoke.

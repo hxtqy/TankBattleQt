@@ -62,6 +62,27 @@ GameCanvas::GameCanvas(QWidget *parent)
     frameTimer_.start(core::TimerIntervalMs);
 }
 
+void GameCanvas::setMode(core::GameMode mode)
+{
+    world_.setMode(mode);
+    heldKeys_.clear();
+    mouseLeftDown_ = false;
+    accumulatorSeconds_ = 0.0;
+    update();
+}
+
+void GameCanvas::applySettings(const ControlSettings &settings, int fireCooldownMs,
+                               int tankMaxHp)
+{
+    controls_ = settings;
+    world_.updateRules(static_cast<float>(fireCooldownMs) / 1000.0f, tankMaxHp);
+    world_.resetMatch();
+    heldKeys_.clear();
+    mouseLeftDown_ = false;
+    accumulatorSeconds_ = 0.0;
+    update();
+}
+
 void GameCanvas::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
@@ -102,6 +123,12 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
         world_.setMode(core::GameMode::Local2P);
         accumulatorSeconds_ = 0.0;
         update();
+        event->accept();
+        return;
+    }
+
+    if (event->key() == Qt::Key_F10) {
+        emit returnToMenuRequested();
         event->accept();
         return;
     }
@@ -207,17 +234,18 @@ core::PlayerInput GameCanvas::playerInput(core::PlayerId player) const
 
     if (player == core::PlayerId::Player1) {
         // Tank::applyMovement: moveX steers, moveY is throttle.
-        input.moveX = (heldKeys_.contains(Qt::Key_Right) ? 1.0 : 0.0)
-                      - (heldKeys_.contains(Qt::Key_Left) ? 1.0 : 0.0);
-        input.moveY = (heldKeys_.contains(Qt::Key_Up) ? 1.0 : 0.0)
-                      - (heldKeys_.contains(Qt::Key_Down) ? 1.0 : 0.0);
-        input.fire = mouseLeftDown_ || heldKeys_.contains(Qt::Key_M);
+        input.moveX = (heldKeys_.contains(controls_.p1RotateRight) ? 1.0 : 0.0)
+                      - (heldKeys_.contains(controls_.p1RotateLeft) ? 1.0 : 0.0);
+        input.moveY = (heldKeys_.contains(controls_.p1MoveUp) ? 1.0 : 0.0)
+                      - (heldKeys_.contains(controls_.p1MoveDown) ? 1.0 : 0.0);
+        input.fire = (controls_.p1LmbFire && mouseLeftDown_)
+                     || heldKeys_.contains(controls_.p1Fire);
     } else {
-        input.moveX = (heldKeys_.contains(Qt::Key_D) ? 1.0 : 0.0)
-                      - (heldKeys_.contains(Qt::Key_A) ? 1.0 : 0.0);
-        input.moveY = (heldKeys_.contains(Qt::Key_W) ? 1.0 : 0.0)
-                      - (heldKeys_.contains(Qt::Key_S) ? 1.0 : 0.0);
-        input.fire = heldKeys_.contains(Qt::Key_Q);
+        input.moveX = (heldKeys_.contains(controls_.p2RotateRight) ? 1.0 : 0.0)
+                      - (heldKeys_.contains(controls_.p2RotateLeft) ? 1.0 : 0.0);
+        input.moveY = (heldKeys_.contains(controls_.p2MoveUp) ? 1.0 : 0.0)
+                      - (heldKeys_.contains(controls_.p2MoveDown) ? 1.0 : 0.0);
+        input.fire = heldKeys_.contains(controls_.p2Fire);
     }
 
     return input;
@@ -444,7 +472,7 @@ void GameCanvas::drawHud(QPainter &painter) const
         Qt::AlignLeft | Qt::AlignVCenter,
         QStringLiteral("Mode: %1 (F1/F2 switch)   |   P1: Up/Down move, Left/Right rotate, "
                        "LMB/M fire   |   P2: W/S move, A/D rotate, Q fire   |   Esc pause   |   "
-                       "R reset   |   Enter/Space next round")
+                       "R reset   |   Enter/Space next round   |   F10 menu")
             .arg(modeLabel));
 }
 
@@ -456,7 +484,7 @@ void GameCanvas::drawOverlay(QPainter &painter) const
 
     if (world_.paused()) {
         title = QStringLiteral("PAUSED");
-        subtitle = QStringLiteral("Press Esc to resume");
+        subtitle = QStringLiteral("Press Esc to resume  ·  F10 menu");
     } else if (world_.roundOutcome() != core::RoundOutcome::None) {
         switch (world_.roundOutcome()) {
         case core::RoundOutcome::Player1Wins:

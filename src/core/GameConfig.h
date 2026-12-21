@@ -11,7 +11,7 @@ inline constexpr double TurretRotationSpeedDegPerSecond = 120.0;
 
 inline constexpr int TimerIntervalMs = 16;
 inline constexpr int DefaultFireCooldownMs = 250;
-inline constexpr int DefaultTankMaxHp = 100;
+inline constexpr int DefaultTankMaxHp = 1;
 
 enum class GameKey {
     None,
