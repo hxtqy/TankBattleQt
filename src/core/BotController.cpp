@@ -233,9 +233,11 @@ PlayerInput BotController::computeInput(float dt, const Tank &self, const Tank &
 
     const double aimError = wrapAngle(angleTo(self.pos, target.pos) - self.angle);
     const bool lineOfSight = segmentClear(self.pos, target.pos, cfg.bulletRadius, maze.walls());
+    const double requiredClearance = cfg.tankBarrelLength + cfg.bulletRadius + 6.0;
+    const double aheadDistance =
+        std::max(cfg.tankBarrelLength + kAheadExtraDistance, requiredClearance);
     const Vec2 ahead = self.pos
-        + Vec2{std::cos(self.angle), std::sin(self.angle)}
-              * (cfg.tankBarrelLength + kAheadExtraDistance);
+        + Vec2{std::cos(self.angle), std::sin(self.angle)} * aheadDistance;
     const bool muzzleClear = segmentClear(self.pos, ahead, cfg.bulletRadius, maze.walls());
     if (lineOfSight && muzzleClear && std::fabs(aimError) < kFireAimTolerance) {
         input.fire = true;

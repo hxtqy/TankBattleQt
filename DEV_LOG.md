@@ -318,3 +318,27 @@ Runtime smoke check:
 
 - Phase 3B changes are uncommitted/unpushed pending review.
 - Visual layout, M shortcut, help dialog, and overlay button clicks were verified by build/smoke only, not interactively clicked through.
+
+## Step 4-fix — Muzzle-Blocked Backfire ("炸膛") + Bot Safe Check
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `4c8688c` — "chore: ignore dist directory" (local only).
+- **Status:** Builds, tests pass, deploys, and smoke-launches.
+- **Scope:** `src/core/` and `tests/core_tests.cpp` only; no Feast Mode/cards, no `#include <Q...>` in core/tests, not committed or pushed for this fix.
+
+### Files
+
+- `src/core/Bullet.h` / `Bullet.cpp` — added `Bullet::isMuzzleBlocked(tank, cfg, walls, hitPosOut)`: the barrel segment from `tank.pos` to `tank.pos + dir * barrelLength` is sampled every `bulletRadius * 0.5` and tested against walls expanded by `bulletRadius`, mirroring `computeMuzzleSpawn`; returns the approximate contact point.
+- `src/core/GameWorld.cpp` — `tryFire` checks `isMuzzleBlocked` first: on a blocked muzzle it pushes an explosion at the wall contact point, sets `fireCooldownSec`, calls `damageTank(tank, 1)`, and returns without spawning a bullet or incrementing `activeBullets`.
+- `src/core/BotController.cpp` — forward clearance before `fire = true` now uses `max(tankBarrelLength + 20, tankBarrelLength + bulletRadius + 6)` (44px at defaults, unchanged behavior, ≥ muzzle + radius + 6 guaranteed for custom configs).
+- `tests/core_tests.cpp` — added tests: firing into a wall backfires (0 bullets, hp drops by 1, dead at default `tankMaxHp == 1`, explosion at wall contact); open-space firing still spawns a bullet; bot does not fire facing a wall within muzzle-blocked range.
+- `DEV_LOG.md` — this entry.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` → exit `0`.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Deploy: `windeployqt6.exe --release "build\TankBattleQt.exe"` → exit `0`.
+- Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
+- Launch smoke: title `"坦克大战"`, 3s, closes exit `0`.
+

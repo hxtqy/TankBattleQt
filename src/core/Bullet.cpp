@@ -46,6 +46,30 @@ Vec2 Bullet::computeMuzzleSpawn(const Tank &tank, const GameConfig &cfg,
     return lastClear;
 }
 
+bool Bullet::isMuzzleBlocked(const Tank &tank, const GameConfig &cfg,
+                             const std::vector<WallRect> &walls, Vec2 *hitPosOut)
+{
+    const Vec2 direction{std::cos(tank.angle), std::sin(tank.angle)};
+    const double bulletRadius = std::max(0.0, cfg.bulletRadius);
+    const double barrelLength = std::max(0.0, cfg.tankBarrelLength);
+    const double maxStep = std::max(1e-6, bulletRadius * 0.5);
+    const int steps = std::max(1, static_cast<int>(std::ceil(barrelLength / maxStep)));
+    const double stepLength = barrelLength / static_cast<double>(steps);
+
+    Vec2 lastClear = tank.pos;
+    for (int i = 1; i <= steps; ++i) {
+        const Vec2 point = tank.pos + direction * (stepLength * static_cast<double>(i));
+        if (pointBlocked(point, bulletRadius, walls)) {
+            if (hitPosOut != nullptr) {
+                *hitPosOut = (lastClear + point) * 0.5;
+            }
+            return true;
+        }
+        lastClear = point;
+    }
+    return false;
+}
+
 void Bullet::step(float dt, const GameConfig &cfg, const std::vector<WallRect> &walls)
 {
     const double stepTime = dt > 0.0f ? static_cast<double>(dt) : 0.0;

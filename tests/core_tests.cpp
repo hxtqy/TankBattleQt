@@ -512,6 +512,85 @@ void testTankDeathDropsAlive()
     assert(p2.hp == 0);
 }
 
+void testFiringIntoWallBackfires()
+{
+    GameWorld world;
+    GameConfig cfg = oneCellConfig();
+    assert(cfg.tankMaxHp == 1);
+    world.config() = cfg;
+    world.setMode(GameMode::Local2P);
+    world.resetRound(23);
+
+    Tank &p1 = world.tank(PlayerId::Player1);
+    Tank &p2 = world.tank(PlayerId::Player2);
+    // Right border wall spans x = 476..484; with bulletRadius 4 the barrel
+    // is blocked at x = 472, inside the 24px barrel length from x = 460.
+    p1.pos = {460.0, 240.0};
+    p1.angle = 0.0;
+    p2.pos = {100.0, 400.0};
+    p2.angle = 0.0;
+
+    PlayerInput fire;
+    fire.fire = true;
+    world.step(0.05, fire, PlayerInput{});
+
+    assert(p1.hp == 0);
+    assert(!p1.alive);
+    assert(p1.activeBullets == 0);
+    assert(world.bullets().empty());
+    bool muzzleExplosion = false;
+    for (const ExplosionEffect &explosion : world.explosions()) {
+        if (explosion.position.x > 460.0 && explosion.position.x <= 476.0) {
+            muzzleExplosion = true;
+        }
+    }
+    assert(muzzleExplosion);
+}
+
+void testFiringInOpenSpaceSpawnsBullet()
+{
+    GameWorld world;
+    world.config() = oneCellConfig();
+    world.setMode(GameMode::Local2P);
+    world.resetRound(29);
+
+    Tank &p1 = world.tank(PlayerId::Player1);
+    Tank &p2 = world.tank(PlayerId::Player2);
+    p1.pos = {100.0, 240.0};
+    p1.angle = 0.0;
+    p2.pos = {400.0, 400.0};
+    p2.angle = 0.0;
+
+    PlayerInput fire;
+    fire.fire = true;
+    world.step(0.05, fire, PlayerInput{});
+
+    assert(p1.hp == 1);
+    assert(p1.alive);
+    assert(p1.activeBullets == 1);
+    assert(world.bullets().size() == 1);
+    assert(world.explosions().empty());
+}
+
+void testBotBlocksFireWhenFacingWallInMuzzleRange()
+{
+    const GameConfig cfg;
+    const Maze maze(1, 1, 1, 480.0, 8.0, 0.2);
+
+    Tank self;
+    self.pos = {460.0, 240.0}; // touching the right border wall (x = 476)
+    self.angle = 0.0;
+    Tank target;
+    target.pos = {470.0, 240.0}; // clear line of sight, before the wall
+
+    assert(Bullet::isMuzzleBlocked(self, cfg, maze.walls(), nullptr));
+
+    BotController bot;
+    const PlayerInput input = bot.computeInput(
+        1.0f / 60.0f, self, target, maze, cfg);
+    assert(!input.fire);
+}
+
 } // namespace
 
 int main()
@@ -528,6 +607,9 @@ int main()
     testBotPathAcrossMazeSeeds();
     testBotAimsMovesAndFiresWhenAligned();
     testBotBlocksFireBehindWallOrOffTarget();
+    testFiringIntoWallBackfires();
+    testFiringInOpenSpaceSpawnsBullet();
+    testBotBlocksFireWhenFacingWallInMuzzleRange();
     testWorldVsBotDrivesP2();
     testTankDeathDropsAlive();
 

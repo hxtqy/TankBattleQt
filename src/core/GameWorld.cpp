@@ -152,6 +152,23 @@ void GameWorld::tryFire(Tank &tank, const PlayerInput &input)
     if (tank.fireCooldownSec > 0.0) {
         return;
     }
+
+    Vec2 muzzleHit;
+    if (Bullet::isMuzzleBlocked(tank, config_, maze_.walls(), &muzzleHit)) {
+        // Barrel is pressed into a wall: the shot backfires instead of
+        // spawning a bullet that would bounce off the wall.
+        ExplosionEffect explosion;
+        explosion.position = muzzleHit;
+        explosion.radius = std::max(config_.tankRadius, config_.bulletRadius * 3.0);
+        explosion.ageSeconds = 0.0;
+        explosion.durationSeconds = kExplosionDurationSeconds;
+        explosions_.push_back(explosion);
+
+        tank.fireCooldownSec = config_.fireCooldownSec;
+        damageTank(tank, kBulletDamage);
+        return;
+    }
+
     if (tank.activeBullets >= config_.maxActiveBullets) {
         return;
     }
