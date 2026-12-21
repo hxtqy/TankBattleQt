@@ -1,0 +1,48 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(TankBattleQt VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOUIC ON)
+
+# Qt6 is preferred; Qt5 Widgets remains as a fallback for teammates.
+find_package(Qt6 COMPONENTS Widgets QUIET)
+if(TARGET Qt6::Widgets)
+    set(TANK_QT_WIDGETS Qt6::Widgets)
+    message(STATUS "TankBattleQt: using Qt6 Widgets (${Qt6_VERSION})")
+else()
+    find_package(Qt5 COMPONENTS Widgets REQUIRED)
+    set(TANK_QT_WIDGETS Qt5::Widgets)
+    message(STATUS "TankBattleQt: using Qt5 Widgets (${Qt5_VERSION})")
+endif()
+
+# Optional in a later phase:
+# find_package(Qt6 COMPONENTS Network QUIET)
+
+add_executable(TankBattleQt
+    src/main.cpp
+    src/ui/MainWindow.cpp
+    src/ui/MainWindow.h
+    src/render/GameCanvas.cpp
+    src/render/GameCanvas.h
+    src/core/GameConfig.h
+    src/core/GameState.h
+)
+
+target_include_directories(TankBattleQt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(TankBattleQt PRIVATE ${TANK_QT_WIDGETS})
+
+if(MSVC)
+    target_compile_options(TankBattleQt PRIVATE /utf-8)
+else()
+    target_compile_options(TankBattleQt PRIVATE -finput-charset=UTF-8 -fexec-charset=UTF-8)
+endif()
+
+if(WIN32)
+    set_target_properties(TankBattleQt PROPERTIES WIN32_EXECUTABLE TRUE)
+endif()

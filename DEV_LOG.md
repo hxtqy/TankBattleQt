@@ -1,0 +1,93 @@
+# DEV_LOG — TankBattleQt
+
+## Phase 0 — Isolated Qt 6.10.0 + MinGW 13.1.0 Smoke-Test Harness
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Status:** Build, Qt runtime deployment, launch, and visual smoke inspection verified.
+- **Scope:** Smoke-test skeleton only. No maze, tanks, bullets, ricochet, collision, A*, or LLM logic implemented.
+
+### Verified toolchain
+
+- Qt: `D:\Qt\6.10.0\mingw_64` — **Qt 6.10.0 MinGW 64-bit**, `windeployqt6` 6.10.0
+- Compiler: `D:\Qt\Tools\mingw1310_64\bin\gcc.exe` / `g++.exe` — **MinGW GCC 13.1.0** (`x86_64-posix-seh-rev1`)
+- CMake: `D:\Qt\Tools\CMake_64\bin\cmake.exe` — **3.30.5**
+- Generator: **Ninja 1.12.1** (`D:\Qt\Tools\Ninja\ninja.exe`)
+- Build type: **Release**
+- `D:\Qt\Tools\mingw1310_64\bin` and `D:\Qt\6.10.0\mingw_64\bin` were prepended to `PATH` for configure/build/deploy (never the system `g++ 4.9.2`, `mingw32-make 3.82.90`, or CMake 4.2.0-rc3).
+- Build directory: `D:\Projects\TankBattleQt\build` only; no writes to `C:`.
+
+### Architecture decisions
+
+- `src/core/` contains pure C++17 constants and state/input types only (`GameConfig.h`, `GameState.h`); it includes no Qt headers.
+- `src/render/GameCanvas.*` owns Qt Widgets rendering, QPainter drawing, timers, and Qt event-to-core input mapping.
+- `src/ui/MainWindow.*` owns the top-level `QMainWindow`, exact window title, initial 1280x800 size, and hosts `GameCanvas`.
+- `src/main.cpp` only starts `QApplication` and shows `MainWindow`.
+- `QElapsedTimer` + 16 ms `QTimer` drive a fixed simulation step (`1/60 s`) using an accumulator; frame `dt` is clamped to `0.05 s`.
+- `CMakeLists.txt` detects Qt6 Widgets first and falls back to Qt5 Widgets; Qt path is supplied by `CMAKE_PREFIX_PATH`, not hardcoded in CMake. `Qt6::Network` is left commented for a later phase.
+
+### Files created
+
+- `.gitignore` — ignores `build/`, `build-*/`, IDE files, binaries, Qt generated files, `*_local.bat`, and `config/api_secrets.json`; `.dsh/` and `AGENTS.md` remain trackable.
+- `CMakeLists.txt` — C++17, AUTOMOC/AUTORCC/AUTOUIC, Qt6/Qt5 fallback, per-compiler UTF-8 flags, Windows GUI executable.
+- `README.md` — build, deployment, run, and Phase 0 controls guide.
+- `src/main.cpp`
+- `src/core/GameConfig.h` — 1280x800, fixed step `1.0/60.0`, max `dt` `0.05 s`, P1/P2 default bindings, `fireCooldownMs=250`, `tankMaxHp=100`.
+- `src/core/GameState.h` — `GameScreen` enum (`MainMenu`, `Playing`, `Settings`, `GameOver`) and minimal `InputState` / `FrameInput`.
+- `src/ui/MainWindow.h`, `src/ui/MainWindow.cpp`
+- `src/render/GameCanvas.h`, `src/render/GameCanvas.cpp`
+- `src/ai/.gitkeep`, `assets/.gitkeep`, `config/.gitkeep`
+- `run_local.bat` — local ignored launcher; not tracked.
+
+### Verified commands and outputs
+
+Configure:
+
+```powershell
+$env:PATH = "D:\Qt\Tools\mingw1310_64\bin;D:\Qt\6.10.0\mingw_64\bin;$env:PATH"
+& "D:\Qt\Tools\CMake_64\bin\cmake.exe" -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DCMAKE_PREFIX_PATH=D:/Qt/6.10.0/mingw_64 `
+  -DCMAKE_C_COMPILER=D:/Qt/Tools/mingw1310_64/bin/gcc.exe `
+  -DCMAKE_CXX_COMPILER=D:/Qt/Tools/mingw1310_64/bin/g++.exe `
+  -DCMAKE_MAKE_PROGRAM=D:/Qt/Tools/Ninja/ninja.exe
+```
+
+- Exit code `0`; compiler identification GNU 13.1.0; CMake reported `TankBattleQt: using Qt6 Widgets (6.10.0)`; generated `D:/Projects/TankBattleQt/build`.
+
+Build:
+
+```powershell
+& "D:\Qt\Tools\CMake_64\bin\cmake.exe" --build build
+```
+
+- Exit code `0`; 6 Ninja steps; produced `build/TankBattleQt.exe` (146,273 bytes).
+
+Deploy:
+
+```powershell
+& "D:\Qt\6.10.0\mingw_64\bin\windeployqt6.exe" --release "build\TankBattleQt.exe"
+```
+
+- Exit code `0`; deployed `Qt6Core.dll`, `Qt6Gui.dll`, `Qt6Widgets.dll`, `platforms\qwindows.dll`, and the MinGW runtime DLLs `libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll` next to the executable (plus Qt plugins/styles/translations). All required files were present; no manual DLL copy was needed.
+
+Runtime smoke check:
+
+- Launched `build/TankBattleQt.exe` with the MinGW/Qt PATH, waited 3 seconds, then closed it gracefully.
+- Observed process alive and `Responding = True`; `MainWindowTitle = "Tank Battle - Qt C++ (Phase 0 Smoke Test)"`; graceful exit code `0`.
+- A DPI-aware window capture confirmed the full client area (1920x1200 physical = 1280x800 logical at 150% Windows scaling), mixed Chinese/English banner with readable UTF-8 glyphs, FPS/frame-time box at top right, vector tank placeholder, and the full P1/P2 input HUD. Captures are in ignored `build/` files only.
+
+### Issues encountered and resolved
+
+- Initial window capture helper was not DPI-aware and returned a cropped 1295x837 physical image of a 150%-scaled window. Fix: call `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` before `GetWindowRect`/`PrintWindow`; the app itself was not changed. Re-capture showed the complete 1280x800 logical UI.
+- No compiler, linker, or deployment errors occurred.
+
+### Tests and known gaps
+
+- Verified: CMake configure, Ninja build, windeployqt deployment, required runtime DLL presence, GUI launch/window title/responsiveness, graceful close, static visual inspection.
+- Not automated/verified by synthetic input: rotation via held Left/Right or A/D, LMB/M/Q/W/S/A/D pills, cursor coordinates, pause overlay toggling, focus recovery after clicking. These are listed as the manual checklist in the Phase 0 handoff.
+- No gameplay logic exists yet by design.
+
+### Phase 1 entry criteria
+
+1. User manually checks launch, keyboard rotation, mouse LMB tracking/focus, P1/P2 HUD pills, and Esc pause/resume.
+2. User reviews `git status`, then stages/commits/pushes explicitly (including `.dsh/` and `AGENTS.md`).
+3. Phase 1 starts only with the scoped core battle features; no Phase 2/3 features before their phase.

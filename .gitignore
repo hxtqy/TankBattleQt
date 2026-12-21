@@ -1,0 +1,24 @@
+# Build output and local tooling
+build/
+build-*/
+.vs/
+.vscode/
+
+# Local IDE/user state
+*.user
+*.pro.user*
+
+# Compiled binaries and Qt-generated files
+*.exe
+*.dll
+*.obj
+*.o
+moc_*
+ui_*
+qrc_*
+
+# Local launch/helper scripts
+*_local.bat
+
+# Local secrets (never commit)
+config/api_secrets.json
