@@ -27,13 +27,16 @@ private:
     void openSettings();
     void openHelp();
     void updateMenuHint();
+    void updateRuleSubtitle();
     void restorePageFocus();
 
     QStackedWidget *stack_ = nullptr;
     QWidget *menuPage_ = nullptr;
     QWidget *gamePage_ = nullptr;
     QLabel *menuHint_ = nullptr;
+    QLabel *ruleSubtitle_ = nullptr;
     GameCanvas *canvas_ = nullptr;
     GameSettings settings_;
     tank::core::GameMode lastMode_ = tank::core::GameMode::VsBot;
+    tank::core::RuleSet ruleSet_ = tank::core::RuleSet::Classic;
 };

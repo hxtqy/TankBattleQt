@@ -365,4 +365,37 @@ Runtime smoke check:
 - Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
 - `windeployqt6` skipped (deferred to 4A-2).
 
+## Step 4A-2 — Feast Mode UI Wiring (Rule Toggle, Sanity HUD, 3-Pick-1 Draft Overlay)
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `6ea5007` — "Step 4A-1: add Feast mode core (cards, sanity, draft state)" (local only).
+- **Status:** Builds, tests pass, deploys, and smoke-launches on the Menu page.
+- **Scope:** `src/ui/MainWindow.*` and `src/render/GameCanvas.*` only; `src/core/`, `tests/`, `CMakeLists.txt` untouched; no sprites/heavy shaders/extra mechanics; not committed or pushed.
+
+### Files
+
+- `src/ui/MainWindow.h` / `MainWindow.cpp` — added exclusive checkable `经典模式` | `狂宴模式` toggle row (default `经典模式`, checked state highlighted maroon/gold) and a 16px bold subtitle (`标准坦克对战（纯竞技）` / `回合结束 3 选 1 强化卡，含理智值与「酒诡」契约`); `startGame` passes the selected `RuleSet` to `GameCanvas::setRuleSet` before `applySettings`; `M` shortcut reuses the selected rule set; `showMenu` dismisses any draft overlay.
+- `src/render/GameCanvas.h` / `GameCanvas.cpp` — added `setRuleSet`, `dismissDraftOverlay`; card localization kept inside `GameCanvas.cpp` (`cardDisplay` maps all 8 `CardId` values to Chinese titles, exact `applyCard` numbers, and `isCursed`); Feast HUD shows `狂宴` pill next to the center mode badge and `理智 XX` badges per side (amber `< 60`, crimson `< 30`); subtle dark-purple arena edge tint when any alive tank has `distortionLevel > 0`; 3-pick-1 draft overlay child panel with `玩家 1/2 选择强化` headline (30px), 3 large card buttons (`>= 16px`, word-wrapped, teal normal / crimson-purple cursed with `酒诡` tag and 1/2/3 number badges), and `跳过强化`; outcome `下一局` and Enter/Space call `advanceAfterRound()` which shows the draft overlay when `hasPendingDraft()` instead of calling `resetRound()`; keys `1`/`2`/`3` pick a card, Enter/Space/Esc and gameplay inputs are inert while drafting, `R`/`F10`/返回菜单 hide the draft cleanly; simulation stepping and `playerInput` are gated while outcome locked or drafting; `setMode`/`setRuleSet`/`applySettings` hide the draft overlay and refresh overlays.
+- `DEV_LOG.md` — this entry.
+
+### Card text mapping (UI copy <-> `applyCard`)
+
+- `SwiftTreads`: 迅捷履带 — 移动速度 ×1.20，转向速度 ×1.20
+- `HighVelocity`: 高速炮弹 — 子弹速度 ×1.25
+- `RapidFire`: 急速连射 — 开火冷却 ×0.78
+- `ExtraBounce`: 额外弹跳 — 弹跳上限 +2
+- `ExpandedMag`: 扩容弹匣 — 同时在场子弹 +2
+- `TwinBarrel`: 双管炮 — 每次射出 2 发（左右各偏 0.10 弧度），开火冷却 ×1.15
+- `WineFrenzy` (酒诡): 酒诡·狂热 — 开火冷却 ×0.72，子弹速度 ×1.15，理智 -22
+- `AbyssArmor` (酒诡): 酒诡·深渊护甲 — 生命上限 +1，弹跳上限 +1，理智 -20
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` → exit `0`.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Deploy: `windeployqt6.exe --release "build\TankBattleQt.exe"` → exit `0`.
+- Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
+- Launch smoke: alive/responding after 3s on Menu page, title `"坦克大战"`, closed gracefully → exit `0`.
+
+
 

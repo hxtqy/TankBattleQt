@@ -19,6 +19,7 @@ class QLabel;
 class QMouseEvent;
 class QPainter;
 class QPaintEvent;
+class QPushButton;
 class QResizeEvent;
 
 class GameCanvas final : public QWidget
@@ -29,7 +30,9 @@ public:
     explicit GameCanvas(QWidget *parent = nullptr);
 
     void setMode(tank::core::GameMode mode);
+    void setRuleSet(tank::core::RuleSet ruleSet);
     void applySettings(const ControlSettings &settings, int fireCooldownMs, int tankMaxHp);
+    void dismissDraftOverlay();
 
 signals:
     void returnToMenuRequested();
@@ -57,8 +60,14 @@ private:
     void drawBullet(QPainter &painter, const tank::core::Bullet &bullet) const;
     void drawExplosions(QPainter &painter) const;
     void drawHud(QPainter &painter) const;
+    void drawSanityEdgeTint(QPainter &painter) const;
     void updateOverlayCards();
     void updateOverlayGeometry();
+    void showDraftOverlay();
+    void hideDraftOverlay();
+    void chooseDraftCard(int index);
+    void skipPendingDraft();
+    void advanceAfterRound();
 
     tank::core::GameWorld world_;
     QElapsedTimer frameClock_;
@@ -79,4 +88,7 @@ private:
     QWidget *pauseCard_ = nullptr;
     QWidget *outcomeCard_ = nullptr;
     QLabel *outcomeTitle_ = nullptr;
+    QWidget *draftCard_ = nullptr;
+    QLabel *draftTitle_ = nullptr;
+    QPushButton *draftButtons_[3] = {nullptr, nullptr, nullptr};
 };

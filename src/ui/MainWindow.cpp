@@ -1,6 +1,7 @@
 #include "ui/MainWindow.h"
 
 #include <QColor>
+#include <QButtonGroup>
 #include <QDialog>
 #include <QEvent>
 #include <QFont>
@@ -184,14 +185,61 @@ MainWindow::MainWindow(QWidget *parent)
     menuPage_->setFocusPolicy(Qt::StrongFocus);
     menuPage_->installEventFilter(this);
     auto *menuLayout = new QVBoxLayout(menuPage_);
-    menuLayout->setContentsMargins(48, 48, 48, 48);
-    menuLayout->setSpacing(18);
+    menuLayout->setContentsMargins(48, 36, 48, 36);
+    menuLayout->setSpacing(12);
     menuLayout->addStretch(1);
 
     auto *title = new QLabel(QStringLiteral("坦克大战"), menuPage_);
     title->setFont(uiFont(46, true));
     title->setAlignment(Qt::AlignCenter);
     menuLayout->addWidget(title);
+
+    // Rule set toggle: one exclusive checkable row, Classic selected by default.
+    auto *ruleRow = new QHBoxLayout();
+    ruleRow->setSpacing(16);
+    ruleRow->addStretch(1);
+    auto *classicButton = new QPushButton(QStringLiteral("经典模式"), menuPage_);
+    auto *feastButton = new QPushButton(QStringLiteral("狂宴模式"), menuPage_);
+    auto *ruleGroup = new QButtonGroup(menuPage_);
+    ruleGroup->setExclusive(true);
+    ruleGroup->addButton(classicButton);
+    ruleGroup->addButton(feastButton);
+
+    const QString ruleButtonStyle = QStringLiteral(
+        "QPushButton { min-height: 42px; min-width: 190px; font-size: 18px; font-weight: bold;"
+        " color: #7a1818; background: #e4e1d3; border: 2px solid #7a1818;"
+        " border-radius: 8px; padding: 6px 18px; }"
+        "QPushButton:checked { color: #fff7e0; background: #7a1818;"
+        " border: 2px solid #d4a017; }");
+    for (QPushButton *button : {classicButton, feastButton}) {
+        button->setCheckable(true);
+        button->setFont(uiFont(18, true));
+        button->setStyleSheet(ruleButtonStyle);
+        button->setFocusPolicy(Qt::StrongFocus);
+        button->installEventFilter(this);
+        ruleRow->addWidget(button);
+    }
+    ruleRow->addStretch(1);
+    classicButton->setChecked(true);
+    menuLayout->addLayout(ruleRow);
+
+    ruleSubtitle_ = new QLabel(menuPage_);
+    ruleSubtitle_->setAlignment(Qt::AlignCenter);
+    ruleSubtitle_->setFont(uiFont(16, true));
+    ruleSubtitle_->setWordWrap(true);
+    QPalette subtitlePalette = ruleSubtitle_->palette();
+    subtitlePalette.setColor(QPalette::WindowText, QColor(40, 52, 72));
+    ruleSubtitle_->setPalette(subtitlePalette);
+    menuLayout->addWidget(ruleSubtitle_);
+
+    connect(classicButton, &QPushButton::clicked, this, [this]() {
+        ruleSet_ = tank::core::RuleSet::Classic;
+        updateRuleSubtitle();
+    });
+    connect(feastButton, &QPushButton::clicked, this, [this]() {
+        ruleSet_ = tank::core::RuleSet::Feast;
+        updateRuleSubtitle();
+    });
 
     auto *vsBotButton = new QPushButton(QStringLiteral("人机对战"), menuPage_);
     auto *local2PButton = new QPushButton(QStringLiteral("双人对战"), menuPage_);
@@ -265,6 +313,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(canvas_, &GameCanvas::returnToMenuRequested, this, &MainWindow::showMenu);
 
     canvas_->applySettings(settings_.controls, settings_.fireCooldownMs, settings_.tankMaxHp);
+    updateRuleSubtitle();
     updateMenuHint();
     menuPage_->setFocus(Qt::OtherFocusReason);
 }
@@ -294,6 +343,16 @@ void MainWindow::updateMenuHint()
         QStringLiteral("点击模式开战，或按 M 键直接开始（当前默认：%1）").arg(modeName));
 }
 
+void MainWindow::updateRuleSubtitle()
+{
+    if (!ruleSubtitle_) {
+        return;
+    }
+    ruleSubtitle_->setText(ruleSet_ == tank::core::RuleSet::Feast
+        ? QStringLiteral("回合结束 3 选 1 强化卡，含理智值与「酒诡」契约")
+        : QStringLiteral("标准坦克对战（纯竞技）"));
+}
+
 void MainWindow::restorePageFocus()
 {
     if (stack_->currentWidget() == menuPage_) {
@@ -305,6 +364,7 @@ void MainWindow::restorePageFocus()
 
 void MainWindow::showMenu()
 {
+    canvas_->dismissDraftOverlay();
     stack_->setCurrentWidget(menuPage_);
     updateMenuHint();
     menuPage_->setFocus(Qt::OtherFocusReason);
@@ -315,6 +375,7 @@ void MainWindow::startGame(tank::core::GameMode mode)
     lastMode_ = mode;
     updateMenuHint();
     canvas_->setMode(mode);
+    canvas_->setRuleSet(ruleSet_);
     canvas_->applySettings(settings_.controls, settings_.fireCooldownMs, settings_.tankMaxHp);
     stack_->setCurrentWidget(gamePage_);
     canvas_->setFocus(Qt::OtherFocusReason);

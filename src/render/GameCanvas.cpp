@@ -6,6 +6,7 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QFrame>
+#include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
@@ -97,6 +98,133 @@ QLabel *makeOverlayTitle(QWidget *parent)
     return label;
 }
 
+struct CardDisplay {
+    QString title;
+    QString effect;
+    bool cursed = false;
+};
+
+// Localized card copy. Numbers must stay in sync with applyCard() in GameState.h.
+CardDisplay cardDisplay(core::CardId card)
+{
+    switch (card) {
+    case core::CardId::SwiftTreads:
+        return {QStringLiteral("迅捷履带"),
+                QStringLiteral("移动速度 ×1.20，转向速度 ×1.20"), false};
+    case core::CardId::HighVelocity:
+        return {QStringLiteral("高速炮弹"),
+                QStringLiteral("子弹速度 ×1.25"), false};
+    case core::CardId::RapidFire:
+        return {QStringLiteral("急速连射"),
+                QStringLiteral("开火冷却 ×0.78"), false};
+    case core::CardId::ExtraBounce:
+        return {QStringLiteral("额外弹跳"),
+                QStringLiteral("弹跳上限 +2"), false};
+    case core::CardId::ExpandedMag:
+        return {QStringLiteral("扩容弹匣"),
+                QStringLiteral("同时在场子弹 +2"), false};
+    case core::CardId::TwinBarrel:
+        return {QStringLiteral("双管炮"),
+                QStringLiteral("每次射出 2 发（左右各偏 0.10 弧度），开火冷却 ×1.15"), false};
+    case core::CardId::WineFrenzy:
+        return {QStringLiteral("酒诡·狂热"),
+                QStringLiteral("开火冷却 ×0.72，子弹速度 ×1.15，理智 -22"), true};
+    case core::CardId::AbyssArmor:
+        return {QStringLiteral("酒诡·深渊护甲"),
+                QStringLiteral("生命上限 +1，弹跳上限 +1，理智 -20"), true};
+    }
+    return {};
+}
+
+class DraftCardButton final : public QPushButton
+{
+public:
+    explicit DraftCardButton(QWidget *parent)
+        : QPushButton(parent)
+    {
+        setCursor(Qt::PointingHandCursor);
+        setFocusPolicy(Qt::NoFocus);
+        setMinimumSize(236, 214);
+        auto *layout = new QVBoxLayout(this);
+        layout->setContentsMargins(16, 14, 16, 14);
+        layout->setSpacing(10);
+
+        auto *topRow = new QHBoxLayout();
+        topRow->setSpacing(8);
+        badge_ = new QLabel(this);
+        badge_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        badge_->setFixedSize(30, 30);
+        badge_->setAlignment(Qt::AlignCenter);
+        badge_->setFont(uiFont(16, true));
+        tag_ = new QLabel(this);
+        tag_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        tag_->setAlignment(Qt::AlignCenter);
+        tag_->setFont(uiFont(15, true));
+        tag_->setMinimumHeight(26);
+        topRow->addWidget(badge_);
+        topRow->addStretch(1);
+        topRow->addWidget(tag_);
+        layout->addLayout(topRow);
+
+        title_ = new QLabel(this);
+        title_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        title_->setAlignment(Qt::AlignCenter);
+        title_->setWordWrap(true);
+        title_->setFont(uiFont(22, true));
+        layout->addWidget(title_);
+
+        effect_ = new QLabel(this);
+        effect_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        effect_->setAlignment(Qt::AlignCenter);
+        effect_->setWordWrap(true);
+        effect_->setFont(uiFont(16, true));
+        effect_->setMinimumHeight(74);
+        layout->addWidget(effect_, 1);
+    }
+
+    void setCard(int index, const CardDisplay &display)
+    {
+        const bool cursed = display.cursed;
+        const QString accent = cursed ? QStringLiteral("#c026d3") : QStringLiteral("#14b8a6");
+        const QString accentHover =
+            cursed ? QStringLiteral("#f0abfc") : QStringLiteral("#99f6e4");
+        const QString cardBg =
+            cursed ? QStringLiteral("#2a1026") : QStringLiteral("#10242f");
+        const QString cardBgHover =
+            cursed ? QStringLiteral("#35142f") : QStringLiteral("#14303d");
+        setStyleSheet(QStringLiteral(
+            "QPushButton { background-color: %1; border: 2px solid %2; border-radius: 12px; }"
+            "QPushButton:hover { background-color: %3; border: 3px solid %4; }")
+            .arg(cardBg, accent, cardBgHover, accentHover));
+
+        badge_->setText(QString::number(index + 1));
+        badge_->setStyleSheet(QStringLiteral(
+            "background-color: %1; color: #ffffff; border-radius: 15px;"
+            " font-size: 16px; font-weight: bold;")
+            .arg(cursed ? QStringLiteral("#a21caf") : QStringLiteral("#0f766e")));
+
+        tag_->setText(cursed ? QStringLiteral("酒诡") : QStringLiteral("强化"));
+        tag_->setStyleSheet(QStringLiteral(
+            "background-color: %1; color: #ffffff; border-radius: 6px;"
+            " padding: 2px 10px; font-size: 15px; font-weight: bold;")
+            .arg(cursed ? QStringLiteral("#7e1d52") : QStringLiteral("#134e4a")));
+
+        title_->setText(display.title);
+        title_->setStyleSheet(QStringLiteral("color: %1; background: transparent;")
+            .arg(cursed ? QStringLiteral("#fce7f3") : QStringLiteral("#f0fdfa")));
+
+        effect_->setText(display.effect);
+        effect_->setStyleSheet(QStringLiteral("color: %1; background: transparent;")
+            .arg(cursed ? QStringLiteral("#f5d0fe") : QStringLiteral("#cbd5e1")));
+    }
+
+private:
+    QLabel *badge_ = nullptr;
+    QLabel *tag_ = nullptr;
+    QLabel *title_ = nullptr;
+    QLabel *effect_ = nullptr;
+};
+
 } // namespace
 
 GameCanvas::GameCanvas(QWidget *parent)
@@ -169,18 +297,46 @@ GameCanvas::GameCanvas(QWidget *parent)
     outcomeCard_->setMinimumWidth(380);
 
     connect(nextButton, &QPushButton::clicked, this, [this]() {
-        world_.resetRound();
-        accumulatorSeconds_ = 0.0;
-        heldKeys_.clear();
-        mouseLeftDown_ = false;
-        updateOverlayCards();
-        update();
-        setFocus(Qt::OtherFocusReason);
+        advanceAfterRound();
     });
     connect(outcomeMenuButton, &QPushButton::clicked, this, [this]() {
         emit returnToMenuRequested();
         setFocus(Qt::OtherFocusReason);
     });
+
+    // 3-pick-1 draft overlay shown between rounds in Feast mode.
+    draftCard_ = createOverlayCard(this);
+    draftCard_->setObjectName(QStringLiteral("draftCard"));
+    draftCard_->setStyleSheet(QStringLiteral(
+        "#draftCard { background-color: #0f1726; border: 2px solid #5b2a86;"
+        " border-radius: 14px; }"));
+    auto *draftLayout = new QVBoxLayout(draftCard_);
+    draftLayout->setContentsMargins(28, 24, 28, 24);
+    draftLayout->setSpacing(16);
+
+    draftTitle_ = new QLabel(QStringLiteral("玩家 1 选择强化"), draftCard_);
+    draftTitle_->setAlignment(Qt::AlignCenter);
+    draftTitle_->setFont(uiFont(30, true));
+    QPalette draftTitlePalette = draftTitle_->palette();
+    draftTitlePalette.setColor(QPalette::WindowText, QColor(245, 235, 255));
+    draftTitle_->setPalette(draftTitlePalette);
+    draftLayout->addWidget(draftTitle_);
+
+    auto *draftRow = new QHBoxLayout();
+    draftRow->setSpacing(16);
+    for (int i = 0; i < 3; ++i) {
+        auto *button = new DraftCardButton(draftCard_);
+        draftButtons_[i] = button;
+        draftRow->addWidget(button, 1);
+        connect(button, &QPushButton::clicked, this, [this, i]() { chooseDraftCard(i); });
+    }
+    draftLayout->addLayout(draftRow);
+
+    auto *skipButton = makeOverlayButton(QStringLiteral("跳过强化"), draftCard_);
+    skipButton->setMinimumWidth(200);
+    connect(skipButton, &QPushButton::clicked, this, [this]() { skipPendingDraft(); });
+    draftLayout->addWidget(skipButton, 0, Qt::AlignHCenter);
+    draftCard_->setMinimumWidth(800);
 
     updateOverlayGeometry();
     updateOverlayCards();
@@ -188,6 +344,7 @@ GameCanvas::GameCanvas(QWidget *parent)
 
 void GameCanvas::setMode(core::GameMode mode)
 {
+    hideDraftOverlay();
     world_.setMode(mode);
     heldKeys_.clear();
     mouseLeftDown_ = false;
@@ -196,9 +353,28 @@ void GameCanvas::setMode(core::GameMode mode)
     update();
 }
 
+void GameCanvas::setRuleSet(core::RuleSet ruleSet)
+{
+    hideDraftOverlay();
+    world_.setRuleSet(ruleSet);
+    heldKeys_.clear();
+    mouseLeftDown_ = false;
+    accumulatorSeconds_ = 0.0;
+    updateOverlayCards();
+    update();
+}
+
+void GameCanvas::dismissDraftOverlay()
+{
+    hideDraftOverlay();
+    updateOverlayCards();
+    update();
+}
+
 void GameCanvas::applySettings(const ControlSettings &settings, int fireCooldownMs,
                                int tankMaxHp)
 {
+    hideDraftOverlay();
     controls_ = settings;
     world_.updateRules(static_cast<float>(fireCooldownMs) / 1000.0f, tankMaxHp);
     world_.resetMatch();
@@ -219,6 +395,7 @@ void GameCanvas::paintEvent(QPaintEvent *)
         rebuildMazeCache();
     }
     painter.drawPixmap(0, 0, mazeCache_);
+    drawSanityEdgeTint(painter);
 
     drawTank(painter, world_.tank(core::PlayerId::Player1));
     drawTank(painter, world_.tank(core::PlayerId::Player2));
@@ -240,7 +417,33 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
         return;
     }
 
+    if (draftCard_ && draftCard_->isVisible()) {
+        if (event->key() >= Qt::Key_1 && event->key() <= Qt::Key_3) {
+            chooseDraftCard(event->key() - Qt::Key_1);
+            event->accept();
+            return;
+        }
+        if (event->key() == Qt::Key_R) {
+            hideDraftOverlay();
+            world_.resetRound();
+            updateOverlayCards();
+            update();
+            event->accept();
+            return;
+        }
+        if (event->key() == Qt::Key_F10) {
+            hideDraftOverlay();
+            emit returnToMenuRequested();
+            event->accept();
+            return;
+        }
+        // Enter/Space/Esc and gameplay keys are inert while choosing a card.
+        event->accept();
+        return;
+    }
+
     if (event->key() == Qt::Key_F1) {
+        hideDraftOverlay();
         world_.setMode(core::GameMode::VsBot);
         accumulatorSeconds_ = 0.0;
         updateOverlayCards();
@@ -250,6 +453,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
     }
 
     if (event->key() == Qt::Key_F2) {
+        hideDraftOverlay();
         world_.setMode(core::GameMode::Local2P);
         accumulatorSeconds_ = 0.0;
         updateOverlayCards();
@@ -259,6 +463,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
     }
 
     if (event->key() == Qt::Key_F10) {
+        hideDraftOverlay();
         emit returnToMenuRequested();
         event->accept();
         return;
@@ -274,6 +479,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
     }
 
     if (event->key() == Qt::Key_R) {
+        hideDraftOverlay();
         world_.resetRound();
         accumulatorSeconds_ = 0.0;
         updateOverlayCards();
@@ -285,10 +491,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
     if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter
         || event->key() == Qt::Key_Space) {
         if (world_.roundOutcome() != core::RoundOutcome::None) {
-            world_.resetRound();
-            accumulatorSeconds_ = 0.0;
-            updateOverlayCards();
-            update();
+            advanceAfterRound();
             event->accept();
             return;
         }
@@ -314,6 +517,10 @@ void GameCanvas::keyReleaseEvent(QKeyEvent *event)
 void GameCanvas::mousePressEvent(QMouseEvent *event)
 {
     setFocus(Qt::MouseFocusReason);
+    if (draftCard_ && draftCard_->isVisible()) {
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton) {
         mouseLeftDown_ = true;
     }
@@ -354,7 +561,9 @@ void GameCanvas::onFrameTick()
     fps_ = rawDt > 0.000001 ? 1.0 / rawDt : 0.0;
 
     const double simulationDt = std::clamp(rawDt, 0.0, core::MaxFrameDtSeconds);
-    if (world_.paused()) {
+    const bool drafting = draftCard_ && draftCard_->isVisible();
+    if (world_.paused() || drafting || world_.hasPendingDraft()
+        || world_.roundOutcome() != core::RoundOutcome::None) {
         accumulatorSeconds_ = 0.0;
     } else {
         accumulatorSeconds_ += simulationDt;
@@ -372,6 +581,11 @@ core::PlayerInput GameCanvas::playerInput(core::PlayerId player) const
 {
     core::PlayerInput input;
     input.player = player;
+
+    if ((draftCard_ && draftCard_->isVisible()) || world_.hasPendingDraft()
+        || world_.roundOutcome() != core::RoundOutcome::None) {
+        return input;
+    }
 
     auto isHeld = [this](int boundKey) {
         return boundKey != 0 && heldKeys_.contains(boundKey);
@@ -398,6 +612,10 @@ core::PlayerInput GameCanvas::playerInput(core::PlayerId player) const
 
 void GameCanvas::stepSimulation(double fixedDt)
 {
+    if (world_.roundOutcome() != core::RoundOutcome::None || world_.hasPendingDraft()
+        || (draftCard_ && draftCard_->isVisible())) {
+        return;
+    }
     const core::PlayerInput p1 = playerInput(core::PlayerId::Player1);
     const core::PlayerInput p2 = playerInput(core::PlayerId::Player2);
     world_.step(fixedDt, p1, p2);
@@ -409,14 +627,19 @@ void GameCanvas::updateOverlayCards()
         return;
     }
 
+    if (draftCard_ && draftCard_->isVisible() && !world_.hasPendingDraft()) {
+        hideDraftOverlay();
+    }
+    const bool drafting = draftCard_ && draftCard_->isVisible();
+
     const bool paused = world_.paused();
     const core::RoundOutcome outcome = world_.roundOutcome();
     const bool hasOutcome = outcome != core::RoundOutcome::None;
 
-    pauseCard_->setVisible(paused);
-    outcomeCard_->setVisible(!paused && hasOutcome);
+    pauseCard_->setVisible(paused && !drafting);
+    outcomeCard_->setVisible(!paused && hasOutcome && !drafting);
 
-    if (!paused && hasOutcome) {
+    if (!paused && hasOutcome && !drafting) {
         QString title;
         QColor color = kTextPrimary;
         switch (outcome) {
@@ -459,6 +682,109 @@ void GameCanvas::updateOverlayGeometry()
     };
     place(pauseCard_);
     place(outcomeCard_);
+    place(draftCard_);
+}
+
+void GameCanvas::showDraftOverlay()
+{
+    if (!draftCard_ || !draftTitle_ || !world_.hasPendingDraft()) {
+        hideDraftOverlay();
+        return;
+    }
+
+    heldKeys_.clear();
+    mouseLeftDown_ = false;
+    accumulatorSeconds_ = 0.0;
+
+    draftTitle_->setText(world_.pendingDraftPlayer() == core::PlayerId::Player1
+        ? QStringLiteral("玩家 1 选择强化")
+        : QStringLiteral("玩家 2 选择强化"));
+
+    const std::vector<core::CardId> &choices = world_.draftChoices();
+    for (int i = 0; i < 3; ++i) {
+        auto *button = static_cast<DraftCardButton *>(draftButtons_[i]);
+        if (button == nullptr) {
+            continue;
+        }
+        if (static_cast<std::size_t>(i) < choices.size()) {
+            button->setCard(i, cardDisplay(choices[static_cast<std::size_t>(i)]));
+            button->show();
+        } else {
+            button->hide();
+        }
+    }
+
+    draftCard_->adjustSize();
+    updateOverlayGeometry();
+    draftCard_->show();
+    draftCard_->raise();
+    updateOverlayCards();
+    update();
+}
+
+void GameCanvas::hideDraftOverlay()
+{
+    if (draftCard_) {
+        draftCard_->hide();
+    }
+    heldKeys_.clear();
+    mouseLeftDown_ = false;
+    accumulatorSeconds_ = 0.0;
+}
+
+void GameCanvas::chooseDraftCard(int index)
+{
+    if (!world_.hasPendingDraft()) {
+        hideDraftOverlay();
+        return;
+    }
+    const std::vector<core::CardId> &choices = world_.draftChoices();
+    if (index < 0 || static_cast<std::size_t>(index) >= choices.size()) {
+        return;
+    }
+    if (!world_.selectDraftCard(choices[static_cast<std::size_t>(index)])) {
+        return;
+    }
+    hideDraftOverlay();
+    updateOverlayCards();
+    update();
+    setFocus(Qt::OtherFocusReason);
+}
+
+void GameCanvas::skipPendingDraft()
+{
+    if (!world_.hasPendingDraft()) {
+        hideDraftOverlay();
+        return;
+    }
+    if (!world_.skipDraft()) {
+        return;
+    }
+    hideDraftOverlay();
+    updateOverlayCards();
+    update();
+    setFocus(Qt::OtherFocusReason);
+}
+
+void GameCanvas::advanceAfterRound()
+{
+    if (world_.roundOutcome() == core::RoundOutcome::None) {
+        return;
+    }
+    if (world_.hasPendingDraft()) {
+        // Do not resetRound here: the pending 3-pick-1 draft needs the locked
+        // round and its choices first.
+        showDraftOverlay();
+        setFocus(Qt::OtherFocusReason);
+        return;
+    }
+    world_.resetRound();
+    accumulatorSeconds_ = 0.0;
+    heldKeys_.clear();
+    mouseLeftDown_ = false;
+    updateOverlayCards();
+    update();
+    setFocus(Qt::OtherFocusReason);
 }
 
 bool GameCanvas::mazeCacheCurrent() const
@@ -608,6 +934,38 @@ void GameCanvas::drawExplosions(QPainter &painter) const
     }
 }
 
+void GameCanvas::drawSanityEdgeTint(QPainter &painter) const
+{
+    if (world_.ruleSet() != core::RuleSet::Feast) {
+        return;
+    }
+
+    float maxDistortion = 0.0f;
+    for (core::PlayerId id : {core::PlayerId::Player1, core::PlayerId::Player2}) {
+        if (world_.tank(id).alive) {
+            maxDistortion = std::max(maxDistortion, world_.distortionLevel(id));
+        }
+    }
+    if (!(maxDistortion > 0.0f)) {
+        return;
+    }
+
+    const double fieldWidth = world_.maze().worldWidth() * mazeScale_;
+    const double fieldHeight = world_.maze().worldHeight() * mazeScale_;
+    if (!(fieldWidth > 0.0) || !(fieldHeight > 0.0)) {
+        return;
+    }
+    const QRectF field(mazeOffset_.x(), mazeOffset_.y(), fieldWidth, fieldHeight);
+    QColor tint(88, 28, 135);
+    tint.setAlpha(static_cast<int>(24.0 + 76.0 * static_cast<double>(maxDistortion)));
+
+    painter.save();
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(tint, 10.0));
+    painter.drawRoundedRect(field.adjusted(5.0, 5.0, -5.0, -5.0), 6.0, 6.0);
+    painter.restore();
+}
+
 void GameCanvas::drawHud(QPainter &painter) const
 {
     const double w = static_cast<double>(width());
@@ -638,6 +996,36 @@ void GameCanvas::drawHud(QPainter &painter) const
         painter.setPen(accent);
         painter.drawText(QRectF(x, 4.0, 160.0, 26.0),
                          Qt::AlignLeft | Qt::AlignVCenter, name);
+
+        if (world_.ruleSet() == core::RuleSet::Feast) {
+            const core::PlayerId pid =
+                isP1 ? core::PlayerId::Player1 : core::PlayerId::Player2;
+            const int sanity = world_.playerSanity(pid);
+            const QString sanityText = QStringLiteral("理智 %1").arg(sanity);
+            const QFont sanityFont = uiFont(15, true);
+            painter.setFont(sanityFont);
+            const QFontMetrics sanityMetrics(sanityFont);
+            const double sanityW =
+                static_cast<double>(sanityMetrics.horizontalAdvance(sanityText)) + 20.0;
+            const QRectF sanityBadge(x + 92.0, 5.0, sanityW, 22.0);
+            QColor fill(30, 41, 59);
+            QColor border(71, 85, 105);
+            QColor textColor = kTextLight;
+            if (sanity < 30) {
+                fill = QColor(76, 20, 52);
+                border = QColor(219, 39, 119);
+                textColor = QColor(253, 164, 175);
+            } else if (sanity < 60) {
+                fill = QColor(66, 46, 14);
+                border = QColor(217, 119, 6);
+                textColor = QColor(253, 224, 71);
+            }
+            painter.setPen(QPen(border, 1.2));
+            painter.setBrush(fill);
+            painter.drawRoundedRect(sanityBadge, 11.0, 11.0);
+            painter.setPen(textColor);
+            painter.drawText(sanityBadge, Qt::AlignCenter, sanityText);
+        }
 
         painter.setFont(uiFont(15, true));
         painter.setPen(kTextLight);
@@ -760,17 +1148,37 @@ void GameCanvas::drawHud(QPainter &painter) const
 
     const double cx = w * 0.5;
     const QString modeText = vsBot ? QStringLiteral("人机对战") : QStringLiteral("双人对战");
+    const bool feast = world_.ruleSet() == core::RuleSet::Feast;
     const QFont modeFont = uiFont(16, true);
     painter.setFont(modeFont);
     const QFontMetrics modeMetrics(modeFont);
     const double badgeW = std::max(
         96.0, static_cast<double>(modeMetrics.horizontalAdvance(modeText)) + 24.0);
-    const QRectF badge(cx - badgeW * 0.5, 5.0, badgeW, 26.0);
+    double badgeLeft = cx - badgeW * 0.5;
+    double pillW = 0.0;
+    if (feast) {
+        const QFont pillFont = uiFont(15, true);
+        const QFontMetrics pillMetrics(pillFont);
+        pillW = static_cast<double>(
+                    pillMetrics.horizontalAdvance(QStringLiteral("狂宴"))) + 24.0;
+        badgeLeft = cx - (badgeW + 6.0 + pillW) * 0.5;
+    }
+    const QRectF badge(badgeLeft, 5.0, badgeW, 26.0);
     painter.setPen(QPen(QColor(122, 24, 24), 1.5));
     painter.setBrush(kKeyChipFill);
     painter.drawRoundedRect(badge, 6.0, 6.0);
     painter.setPen(kKeyChipText);
     painter.drawText(badge, Qt::AlignCenter, modeText);
+
+    if (feast) {
+        const QRectF pill(badgeLeft + badgeW + 6.0, 5.0, pillW, 26.0);
+        painter.setPen(QPen(QColor(216, 180, 254), 1.5));
+        painter.setBrush(QColor(88, 28, 135));
+        painter.drawRoundedRect(pill, 13.0, 13.0);
+        painter.setFont(uiFont(15, true));
+        painter.setPen(QColor(245, 235, 255));
+        painter.drawText(pill, Qt::AlignCenter, QStringLiteral("狂宴"));
+    }
 
     painter.setFont(uiFont(26, true));
     painter.setPen(kTextPrimary);
