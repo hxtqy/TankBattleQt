@@ -504,3 +504,10 @@ Runtime smoke check:
 
 
 
+
+## Phase 5 · 坦克大战视觉与界面更新（2026-12-14）
+
+- 在 b71d247 上仅调整 render 和 ui。用 QPainter 绘制双坦克菜单、钢板与酒诡场地、三种车体和八种卡面。静态迷宫按设备像素比缓存，后座、焦痕和震动仅在渲染层记录。设置改为紧凑双排键位。
+- 150% 缩放下模式说明因自动换行被裁切，改为固定宽度单行。Windows 隐藏窗口在 1080×720、125% 和 150% 下复查菜单、设置、战场和两阶段选牌，检查 M 快捷开始。狂宴低理智和选牌使用临时测试状态。
+- 沿用现有 Release 配置，未重新配置。D:\Qt\Tools\CMake_64\bin\cmake.exe --build build --parallel 1、build\TankCoreTests.exe、windeployqt6.exe --release build\TankBattleQt.exe 均退出 0。build\TankBattleQt.exe 启动 3 秒后窗口“坦克大战”响应正常，WM_CLOSE 后退出 0。核心和测试无 Qt 引用，核心、测试与 CMakeLists.txt 无差异。
+- 未测长时间对局性能。下一阶段前建议实机试玩确认动态反馈与阅读体验。

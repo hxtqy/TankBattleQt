@@ -1,3 +1,4 @@
+#include <QGraphicsDropShadowEffect>
 #include "render/GameCanvas.h"
 
 #include <QBrush>
@@ -39,20 +40,15 @@ namespace {
 
 const QColor kBackground(13, 21, 33);
 const QColor kPlayfield(19, 30, 46);
-const QColor kWallFill(71, 90, 118);
-const QColor kWallBorder(132, 160, 196);
-const QColor kP1Body(56, 189, 248);
-const QColor kP2Body(251, 146, 60);
-const QColor kP1Bullet(186, 230, 253);
-const QColor kP2Bullet(254, 215, 170);
-const QColor kExplosion(251, 191, 36);
+const QColor kP1Body(49, 225, 213);
+const QColor kP2Body(255, 169, 66);
 const QColor kHudBackground(9, 16, 28, 242);
 const QColor kHudBorder(45, 65, 90);
 const QColor kTextPrimary(241, 245, 249);
 const QColor kTextLight(203, 213, 225);
 const QColor kOverlayDim(3, 7, 18, 155);
-const QColor kKeyChipFill(228, 225, 211);
-const QColor kKeyChipText(122, 24, 24);
+const QColor kKeyChipFill(39, 58, 79);
+const QColor kKeyChipText(205, 236, 248);
 const QColor kKeyChipUnbound(110, 106, 100);
 
 constexpr double kHudHeight = 84.0;
@@ -77,6 +73,14 @@ QFrame *createOverlayCard(QWidget *parent)
     palette.setColor(QPalette::Window, QColor(15, 23, 38));
     palette.setColor(QPalette::WindowText, QColor(241, 245, 249));
     card->setPalette(palette);
+    auto *shadow = new QGraphicsDropShadowEffect(card);
+    shadow->setBlurRadius(1);
+    shadow->setOffset(5, 7);
+    shadow->setColor(QColor(3, 5, 12, 230));
+    card->setGraphicsEffect(shadow);
+    card->setObjectName(QStringLiteral("panel"));
+    card->setStyleSheet(QStringLiteral(
+        "#panel{background:#111928;border:2px solid #506281;border-top:5px solid #5ddfcb;}"));
     card->hide();
     return card;
 }
@@ -144,7 +148,7 @@ public:
     {
         setCursor(Qt::PointingHandCursor);
         setFocusPolicy(Qt::NoFocus);
-        setMinimumSize(236, 214);
+        setMinimumSize(236, 294);
         auto *layout = new QVBoxLayout(this);
         layout->setContentsMargins(16, 14, 16, 14);
         layout->setSpacing(10);
@@ -153,7 +157,7 @@ public:
         topRow->setSpacing(8);
         badge_ = new QLabel(this);
         badge_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-        badge_->setFixedSize(30, 30);
+        badge_->setFixedSize(38, 38);
         badge_->setAlignment(Qt::AlignCenter);
         badge_->setFont(uiFont(16, true));
         tag_ = new QLabel(this);
@@ -165,6 +169,7 @@ public:
         topRow->addStretch(1);
         topRow->addWidget(tag_);
         layout->addLayout(topRow);
+        layout->addSpacing(97);
 
         title_ = new QLabel(this);
         title_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
@@ -182,47 +187,151 @@ public:
         layout->addWidget(effect_, 1);
     }
 
-    void setCard(int index, const CardDisplay &display)
+    void setCard(int index, core::CardId id)
     {
+        id_ = id;
+        const auto display = cardDisplay(id);
         const bool cursed = display.cursed;
-        const QString accent = cursed ? QStringLiteral("#c026d3") : QStringLiteral("#14b8a6");
-        const QString accentHover =
-            cursed ? QStringLiteral("#f0abfc") : QStringLiteral("#99f6e4");
-        const QString cardBg =
-            cursed ? QStringLiteral("#2a1026") : QStringLiteral("#10242f");
-        const QString cardBgHover =
-            cursed ? QStringLiteral("#35142f") : QStringLiteral("#14303d");
-        setStyleSheet(QStringLiteral(
-            "QPushButton { background-color: %1; border: 2px solid %2; border-radius: 12px; }"
-            "QPushButton:hover { background-color: %3; border: 3px solid %4; }")
-            .arg(cardBg, accent, cardBgHover, accentHover));
-
+        setAccessibleName(display.title + display.effect);
+        update();
         badge_->setText(QString::number(index + 1));
-        badge_->setStyleSheet(QStringLiteral(
-            "background-color: %1; color: #ffffff; border-radius: 15px;"
-            " font-size: 16px; font-weight: bold;")
-            .arg(cursed ? QStringLiteral("#a21caf") : QStringLiteral("#0f766e")));
+        badge_->setStyleSheet(
+            QStringLiteral(
+                "background-color: %1; color: #ffffff; border:2px solid #fff1bd;border-radius:5px;"
+                " font-size: 21px; font-weight: bold;")
+                .arg(cursed ? QStringLiteral("#9d204b") : QStringLiteral("#0f766e")));
 
         tag_->setText(cursed ? QStringLiteral("酒诡") : QStringLiteral("强化"));
-        tag_->setStyleSheet(QStringLiteral(
-            "background-color: %1; color: #ffffff; border-radius: 6px;"
-            " padding: 2px 10px; font-size: 15px; font-weight: bold;")
-            .arg(cursed ? QStringLiteral("#7e1d52") : QStringLiteral("#134e4a")));
+        tag_->setStyleSheet(
+            QStringLiteral("background-color: %1; color: #ffffff; border-radius: 6px;"
+                           " padding: 2px 10px; font-size: 15px; font-weight: bold;")
+                .arg(cursed ? QStringLiteral("#af214b") : QStringLiteral("#134e4a")));
 
         title_->setText(display.title);
         title_->setStyleSheet(QStringLiteral("color: %1; background: transparent;")
             .arg(cursed ? QStringLiteral("#fce7f3") : QStringLiteral("#f0fdfa")));
 
-        effect_->setText(display.effect);
+        auto copy = display.effect.toHtmlEscaped();
+        if (cursed) {
+            const auto cost = copy.lastIndexOf(QStringLiteral("理智"));
+            if (cost >= 0)
+                copy = copy.left(cost) +
+                       QStringLiteral("<br><b style='color:#ffac76;font-size:19px'>%1</b>")
+                           .arg(copy.mid(cost));
+        } else if (id == core::CardId::SwiftTreads) {
+            copy.replace(QStringLiteral("，"), QStringLiteral("，<br>"));
+        }
+        effect_->setTextFormat(Qt::RichText);
+        effect_->setText(copy);
         effect_->setStyleSheet(QStringLiteral("color: %1; background: transparent;")
             .arg(cursed ? QStringLiteral("#f5d0fe") : QStringLiteral("#cbd5e1")));
     }
 
+  protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const bool pact = core::isCursedCard(id_);
+        QColor edge(pact ? "#e9b86b" : "#5cded1"), ink("#080b18");
+        QRect panel = rect().adjusted(3, 3, -4, -7);
+        p.fillRect(panel.translated(0, 5), ink);
+        p.setBrush(QColor(pact ? "#2a1426" : "#102532"));
+        p.setPen(QPen(underMouse() ? QColor("#fff3b0") : edge, underMouse() ? 4 : 2));
+        p.drawRect(panel);
+        p.setClipRect(panel.adjusted(3, 3, -3, -3));
+        QPoint center(width() / 2, 90 + (isDown() ? 3 : 0));
+        QRadialGradient halo(center, 152);
+        halo.setColorAt(0, QColor(pact ? "#e44473" : "#1c9299"));
+        halo.setColorAt(1, QColor(pact ? "#29132c" : "#112034"));
+        p.fillRect(QRect(0, 0, width(), 151), halo);
+        p.save();
+        p.setClipRect(QRect(7, 7, width() - 14, 144));
+        p.translate(center);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(255, 240, 181, 24));
+        for (int i = 0; i < 24; ++i) {
+            p.rotate(15);
+            p.drawPolygon(QPolygon{{0, 0}, {-8, 215}, {i % 3 ? 12 : 30, 215}});
+        }
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(edge, 1, Qt::DashLine));
+        p.drawEllipse(QPoint(), 54, 54);
+        p.setPen(QPen(ink, 4, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        p.setBrush(edge);
+        using Id = core::CardId;
+        switch (id_) {
+        case Id::WineFrenzy:
+            p.drawPolygon(QPolygon{{-29, -30},
+                                   {29, -30},
+                                   {22, -2},
+                                   {4, 12},
+                                   {4, 32},
+                                   {19, 37},
+                                   {19, 41},
+                                   {-19, 41},
+                                   {-19, 37},
+                                   {-4, 32},
+                                   {-4, 12},
+                                   {-22, -2}});
+            p.setBrush(QColor("#ad174b"));
+            p.drawPolygon(QPolygon{{-22, -20}, {22, -20}, {16, -4}, {0, 6}, {-16, -4}});
+            p.fillRect(-14, -17, 7, 10, Qt::white);
+            break;
+        case Id::AbyssArmor:
+            p.drawPolygon(QPolygon{{-36, -25}, {0, -40}, {36, -25}, {29, 14}, {0, 43}, {-29, 14}});
+            p.setBrush(QColor("#601938"));
+            p.drawPolygon(QPolygon{{-26, -19}, {0, -28}, {26, -19}, {21, 11}, {0, 31}, {-21, 11}});
+            p.setBrush(QColor("#ff7195"));
+            p.drawPolygon(QPolygon{{-18, -1}, {0, -13}, {18, -1}, {0, 11}});
+            p.setBrush(ink);
+            p.drawEllipse(QPoint(0, -1), 4, 9);
+            break;
+        case Id::SwiftTreads:
+            p.rotate(-16);
+            p.drawRoundedRect(-46, -15, 92, 36, 16, 16);
+            for (int x : {-26, 0, 26})
+                p.drawEllipse(QPoint(x, 3), 9, 9);
+            for (int x : {-36, -13, 10})
+                p.fillRect(x, -26, 15, 5, Qt::white);
+            break;
+        case Id::ExtraBounce:
+            p.setPen(QPen(edge, 7));
+            p.drawPolyline(QPolygon{{-44, 26}, {-13, -28}, {13, 23}, {39, -15}});
+            p.fillRect(-35, -39, 44, 5, Qt::white);
+            p.fillRect(-5, 32, 42, 5, Qt::white);
+            p.drawEllipse(QPoint(39, -15), 6, 6);
+            break;
+        default: {
+            const int n = id_ == Id::TwinBarrel ? 2 : id_ == Id::HighVelocity ? 1 : 3;
+            p.rotate(id_ == Id::ExpandedMag ? 0 : 35);
+            for (int j = 0; j < n; ++j) {
+                p.save();
+                p.translate(24 * j - 12 * (n - 1), 0);
+                if (id_ == Id::TwinBarrel) {
+                    p.drawRect(-8, -30, 16, 66);
+                    p.drawRect(-10, -37, 20, 14);
+                } else {
+                    p.drawPolygon(QPolygon{{-10, 25}, {-10, -15}, {0, -33}, {10, -15}, {10, 25}});
+                    p.fillRect(-9, 12, 18, 10, QColor("#ffbb57"));
+                }
+                p.fillRect(-6, -14, 4, 24, Qt::white);
+                if (id_ == Id::RapidFire || n == 1)
+                    p.fillRect(-2, 29, 4, 16, edge);
+                p.restore();
+            }
+        }
+        }
+        p.restore();
+        p.fillRect(6, 150, width() - 12, 2, edge);
+    }
+
 private:
-    QLabel *badge_ = nullptr;
-    QLabel *tag_ = nullptr;
-    QLabel *title_ = nullptr;
-    QLabel *effect_ = nullptr;
+  core::CardId id_ = core::CardId::SwiftTreads;
+  QLabel *badge_ = nullptr;
+  QLabel *tag_ = nullptr;
+  QLabel *title_ = nullptr;
+  QLabel *effect_ = nullptr;
 };
 
 } // namespace
@@ -269,6 +378,7 @@ GameCanvas::GameCanvas(QWidget *parent)
         if (world_.paused()) {
             world_.togglePause();
         }
+        fx_ = {};
         world_.resetRound();
         accumulatorSeconds_ = 0.0;
         heldKeys_.clear();
@@ -307,9 +417,6 @@ GameCanvas::GameCanvas(QWidget *parent)
     // 3-pick-1 draft overlay shown between rounds in Feast mode.
     draftCard_ = createOverlayCard(this);
     draftCard_->setObjectName(QStringLiteral("draftCard"));
-    draftCard_->setStyleSheet(QStringLiteral(
-        "#draftCard { background-color: #0f1726; border: 2px solid #5b2a86;"
-        " border-radius: 14px; }"));
     auto *draftLayout = new QVBoxLayout(draftCard_);
     draftLayout->setContentsMargins(28, 24, 28, 24);
     draftLayout->setSpacing(16);
@@ -345,7 +452,7 @@ GameCanvas::GameCanvas(QWidget *parent)
     draftSkipButton_->setMinimumWidth(200);
     connect(draftSkipButton_, &QPushButton::clicked, this, [this]() { skipPendingDraft(); });
     draftLayout->addWidget(draftSkipButton_, 0, Qt::AlignHCenter);
-    draftCard_->setMinimumWidth(800);
+    draftCard_->setFixedWidth(860);
 
     updateOverlayGeometry();
     updateOverlayCards();
@@ -354,6 +461,7 @@ GameCanvas::GameCanvas(QWidget *parent)
 void GameCanvas::setMode(core::GameMode mode)
 {
     hideDraftOverlay();
+    fx_ = {};
     world_.setMode(mode);
     heldKeys_.clear();
     mouseLeftDown_ = false;
@@ -365,6 +473,7 @@ void GameCanvas::setMode(core::GameMode mode)
 void GameCanvas::setRuleSet(core::RuleSet ruleSet)
 {
     hideDraftOverlay();
+    fx_ = {};
     world_.setRuleSet(ruleSet);
     heldKeys_.clear();
     mouseLeftDown_ = false;
@@ -375,6 +484,7 @@ void GameCanvas::setRuleSet(core::RuleSet ruleSet)
 
 void GameCanvas::dismissDraftOverlay()
 {
+    fx_ = {};
     hideDraftOverlay();
     updateOverlayCards();
     update();
@@ -386,6 +496,7 @@ void GameCanvas::applySettings(const ControlSettings &settings, int fireCooldown
     hideDraftOverlay();
     controls_ = settings;
     world_.updateRules(static_cast<float>(fireCooldownMs) / 1000.0f, tankMaxHp);
+    fx_ = {};
     world_.resetMatch();
     heldKeys_.clear();
     mouseLeftDown_ = false;
@@ -403,7 +514,21 @@ void GameCanvas::paintEvent(QPaintEvent *)
     if (!mazeCacheCurrent()) {
         rebuildMazeCache();
     }
+    painter.save();
+    painter.setClipRect(QRect(0, int(kHudHeight), width(), height() - int(kHudHeight)));
+    painter.translate(17 * fx_.shake * sin(fx_.time * 119), 14 * fx_.shake * cos(fx_.time * 146));
     painter.drawPixmap(0, 0, mazeCache_);
+    painter.setPen(Qt::NoPen);
+    for (const auto &m : fx_.scars) {
+        const auto c = worldToScreen(m.point);
+        const double radius = 18 * mazeScale_;
+        QRadialGradient stain(c, radius);
+        stain.setColorAt(0, QColor(2, 2, 6, int(17 * m.life)));
+        stain.setColorAt(.68, QColor(5, 3, 6, int(10 * m.life)));
+        stain.setColorAt(1, Qt::transparent);
+        painter.setBrush(stain);
+        painter.drawEllipse(c, radius, radius);
+    }
     drawSanityEdgeTint(painter);
 
     drawTank(painter, world_.tank(core::PlayerId::Player1));
@@ -412,9 +537,11 @@ void GameCanvas::paintEvent(QPaintEvent *)
         drawBullet(painter, bullet);
     }
     drawExplosions(painter);
+    painter.restore();
     drawHud(painter);
 
-    if (world_.paused() || world_.roundOutcome() != core::RoundOutcome::None) {
+    if (world_.paused() || world_.hasPendingDraft() ||
+        world_.roundOutcome() != core::RoundOutcome::None) {
         painter.fillRect(rect(), kOverlayDim);
     }
 }
@@ -434,6 +561,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
         }
         if (event->key() == Qt::Key_R) {
             hideDraftOverlay();
+            fx_ = {};
             world_.resetRound();
             updateOverlayCards();
             update();
@@ -453,6 +581,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
 
     if (event->key() == Qt::Key_F1) {
         hideDraftOverlay();
+        fx_ = {};
         world_.setMode(core::GameMode::VsBot);
         accumulatorSeconds_ = 0.0;
         updateOverlayCards();
@@ -463,6 +592,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
 
     if (event->key() == Qt::Key_F2) {
         hideDraftOverlay();
+        fx_ = {};
         world_.setMode(core::GameMode::Local2P);
         accumulatorSeconds_ = 0.0;
         updateOverlayCards();
@@ -489,6 +619,7 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
 
     if (event->key() == Qt::Key_R) {
         hideDraftOverlay();
+        fx_ = {};
         world_.resetRound();
         accumulatorSeconds_ = 0.0;
         updateOverlayCards();
@@ -627,7 +758,30 @@ void GameCanvas::stepSimulation(double fixedDt)
     }
     const core::PlayerInput p1 = playerInput(core::PlayerId::Player1);
     const core::PlayerInput p2 = playerInput(core::PlayerId::Player2);
+    const auto &a = world_.tank(core::PlayerId::Player1);
+    const auto &b = world_.tank(core::PlayerId::Player2);
+    const double before[]{a.fireCooldownSec, b.fireCooldownSec};
     world_.step(fixedDt, p1, p2);
+    if (!isVisible())
+        return;
+    fx_.time += fixedDt;
+    fx_.shake = std::max(0., fx_.shake - fixedDt);
+    for (int i = 0; i < 2; ++i) {
+        auto &kick = fx_.recoil[i];
+        kick = (i ? b : a).fireCooldownSec > before[i] ? .12 : std::max(0., kick - fixedDt);
+    }
+    auto &marks = fx_.scars;
+    for (auto &m : marks)
+        m.life -= fixedDt;
+    marks.erase(
+        std::remove_if(marks.begin(), marks.end(), [](const Scorch &m) { return m.life <= 0; }),
+        marks.end());
+    // The core ages existing blasts before creating new ones at age zero.
+    for (const auto &e : world_.explosions())
+        if (e.ageSeconds == 0) {
+            marks.push_back({e.position, 10.});
+            fx_.shake = .19;
+        }
 }
 
 void GameCanvas::updateOverlayCards()
@@ -662,7 +816,7 @@ void GameCanvas::updateOverlayCards()
             } else {
                 title = QStringLiteral("玩家 2 胜");
             }
-            color = kP2Body;
+            color = world_.mode() == core::GameMode::VsBot ? QColor("#ff6073") : kP2Body;
             break;
         case core::RoundOutcome::Draw:
             title = QStringLiteral("平局");
@@ -671,9 +825,9 @@ void GameCanvas::updateOverlayCards()
             break;
         }
         outcomeTitle_->setText(title);
-        QPalette palette = outcomeTitle_->palette();
-        palette.setColor(QPalette::WindowText, color);
-        outcomeTitle_->setPalette(palette);
+        const auto style = QStringLiteral("color:%1").arg(color.name());
+        if (outcomeTitle_->styleSheet() != style)
+            outcomeTitle_->setStyleSheet(style);
         updateOverlayGeometry();
     }
 }
@@ -706,6 +860,11 @@ void GameCanvas::showDraftOverlay()
     accumulatorSeconds_ = 0.0;
 
     const bool winnerPact = world_.draftStage() == core::DraftStage::WinnerPact;
+    draftCard_->setStyleSheet(winnerPact
+                                  ? QStringLiteral("#draftCard{background:#190e20;border:2px solid "
+                                                   "#deb274;border-top:5px solid #eb587b;}")
+                                  : QStringLiteral("#draftCard{background:#0f1928;border:2px solid "
+                                                   "#4a7789;border-top:5px solid #60ead6;}"));
     const QString playerName = world_.pendingDraftPlayer() == core::PlayerId::Player1
         ? QStringLiteral("玩家 1")
         : QStringLiteral("玩家 2");
@@ -725,7 +884,7 @@ void GameCanvas::showDraftOverlay()
             continue;
         }
         if (static_cast<std::size_t>(i) < choices.size()) {
-            button->setCard(i, cardDisplay(choices[static_cast<std::size_t>(i)]));
+            button->setCard(i, choices[static_cast<std::size_t>(i)]);
             button->show();
         } else {
             button->hide();
@@ -808,6 +967,7 @@ void GameCanvas::advanceAfterRound()
         setFocus(Qt::OtherFocusReason);
         return;
     }
+    fx_ = {};
     world_.resetRound();
     accumulatorSeconds_ = 0.0;
     heldKeys_.clear();
@@ -819,7 +979,8 @@ void GameCanvas::advanceAfterRound()
 
 bool GameCanvas::mazeCacheCurrent() const
 {
-    if (mazeCache_.isNull() || mazeCache_.size() != size()) {
+    if (mazeCache_.isNull() || mazeCache_.size() != size() * devicePixelRatioF() ||
+        mazeCache_.devicePixelRatio() != devicePixelRatioF() || cachedRules_ != world_.ruleSet()) {
         return false;
     }
 
@@ -849,7 +1010,8 @@ void GameCanvas::rebuildMazeCache()
         return;
     }
 
-    mazeCache_ = QPixmap(size());
+    mazeCache_ = QPixmap(size() * devicePixelRatioF());
+    mazeCache_.setDevicePixelRatio(devicePixelRatioF());
     mazeCache_.fill(kBackground);
 
     QPainter painter(&mazeCache_);
@@ -875,17 +1037,84 @@ void GameCanvas::rebuildMazeCache()
 
     const QRectF field(mazeOffset_.x(), mazeOffset_.y(),
                        worldWidth * mazeScale_, worldHeight * mazeScale_);
-    painter.fillRect(field, kPlayfield);
-
-    painter.setPen(QPen(kWallBorder, 1.0));
-    painter.setBrush(kWallFill);
-    for (const core::WallRect &wall : maze.walls()) {
-        const QRectF rect(mazeOffset_.x() + wall.x * mazeScale_,
-                          mazeOffset_.y() + wall.y * mazeScale_,
-                          wall.w * mazeScale_, wall.h * mazeScale_);
-        painter.drawRect(rect);
+    const bool feast = world_.ruleSet() == core::RuleSet::Feast;
+    cachedRules_ = world_.ruleSet();
+    QColor trim(feast ? "#e3af66" : "#54d4d5");
+    painter.setPen(QPen(trim.darker(190), 2));
+    painter.drawRect(field.adjusted(-7, -7, 7, 7));
+    for (int sx : {-1, 1})
+        for (int sy : {-1, 1}) {
+            QPointF c = field.center() +
+                        QPointF(sx * (field.width() / 2 + 7), sy * (field.height() / 2 + 7));
+            painter.setPen(QPen(trim, 4));
+            painter.drawLine(c, c - QPointF(sx * 24, 0));
+            painter.drawLine(c, c - QPointF(0, sy * 24));
+        }
+    painter.setClipRect(field);
+    painter.translate(mazeOffset_);
+    painter.scale(mazeScale_, mazeScale_);
+    const double tile = world_.config().mazeCellSize / 2;
+    quint32 seed = maze.seed();
+    auto sample = [&]() {
+        seed = seed * 1664525u + 1013904223u;
+        return double(seed >> 8) / 16777216.;
+    };
+    for (double y = 0; y < worldHeight; y += tile)
+        for (double x = 0; x < worldWidth; x += tile) {
+            QColor base = feast ? QColor("#2b1c32") : kPlayfield;
+            painter.fillRect(QRectF(x, y, tile, tile), base.lighter(98 + int(sample() * 19)));
+            painter.setPen(QPen(QColor(0, 0, 0, 95), 1));
+            painter.drawLine(QPointF(x, y + tile), QPointF(x, y));
+            painter.drawLine(QPointF(x, y), QPointF(x + tile, y));
+            painter.setPen(QColor(218, 238, 248, 27));
+            painter.drawLine(QPointF(x + 1, y + 1), QPointF(x + tile - 1, y + 1));
+            painter.drawLine(QPointF(x + 1, y + 1), QPointF(x + 1, y + tile - 1));
+            painter.fillRect(QRectF(x + 4, y + 4, 2, 2), QColor(215, 230, 255, 45));
+            for (int j = 0; j < 21; ++j) {
+                QPointF a(x + tile * sample(), y + tile * sample());
+                painter.drawLine(a, a + QPointF(j ? 0.6 : 5, j ? 0 : -2));
+            }
+        }
+    if (feast) {
+        painter.save();
+        painter.translate(worldWidth / 2, worldHeight / 2);
+        painter.setPen(QPen(QColor(255, 164, 112, 48), 2));
+        for (int r : {94, 154, 162})
+            painter.drawEllipse(QPoint(), r, r);
+        for (int i = 0; i < 12; ++i) {
+            painter.drawLine(0, 136, 0, 154);
+            painter.drawLine(0, 135, 117, -67);
+            painter.drawEllipse(QPoint(0, 119), 5, 5);
+            painter.rotate(30);
+        }
+        painter.restore();
     }
-
+    QColor face(feast ? "#986278" : "#66829b");
+    QColor lip(feast ? "#f5bd8c" : "#c0deec");
+    for (const auto &a : maze.walls())
+        painter.fillRect(QRectF(a.x + 3, a.y + 4, a.w, a.h), QColor(0, 0, 0, 130));
+    for (const auto &a : maze.walls()) {
+        const QRectF wall(a.x, a.y, a.w, a.h);
+        painter.fillRect(wall, face.darker(215));
+        painter.fillRect(wall.adjusted(0, 0, -1, -2), face);
+        painter.setPen(QPen(lip, 1.2));
+        painter.drawLine(wall.topLeft(), wall.topRight());
+        painter.drawLine(wall.topLeft(), wall.bottomLeft());
+        const bool horizontal = a.w > a.h;
+        const double len = std::max(a.w, a.h);
+        for (double t = 3; t < len; t += 22) {
+            painter.setPen(QPen(face.darker(175), 1.2));
+            if (horizontal)
+                painter.drawLine(QPointF(a.x + t, a.y + 1), QPointF(a.x + t, a.y + a.h - 1));
+            else
+                painter.drawLine(QPointF(a.x + 1, a.y + t), QPointF(a.x + a.w - 1, a.y + t));
+        }
+        painter.setPen(QPen(lip, 1.5));
+        if (horizontal)
+            painter.drawLine(wall.topRight(), wall.bottomRight());
+        else
+            painter.drawLine(wall.bottomLeft(), wall.bottomRight());
+    }
     cachedMazeSeed_ = maze.seed();
     cachedWalls_ = maze.walls();
 }
@@ -903,27 +1132,65 @@ void GameCanvas::drawTank(QPainter &painter, const core::Tank &tank) const
     }
 
     const bool isPlayer1 = tank.id == world_.tank(core::PlayerId::Player1).id;
-    const QColor body = isPlayer1 ? kP1Body : kP2Body;
-    const double radius = world_.config().tankRadius * mazeScale_;
-    const double barrelLength = world_.config().tankBarrelLength * mazeScale_;
-
+    const bool bot = !isPlayer1 && world_.mode() == core::GameMode::VsBot;
+    const QColor c = isPlayer1 ? kP1Body : bot ? QColor("#ff5367") : kP2Body;
+    const QColor ink("#080f1c");
+    const double kick = fx_.recoil[isPlayer1 ? 0 : 1] / 0.12;
     painter.save();
     painter.translate(worldToScreen(tank.pos));
-    painter.rotate(tank.angle * 180.0 / kPi);
-
-    painter.setPen(QPen(body.darker(150), std::max(1.0, radius * 0.12)));
-    painter.setBrush(QColor(body.red(), body.green(), body.blue(), 95));
-    painter.drawEllipse(QPointF(0.0, 0.0), radius, radius);
-
-    painter.setPen(QPen(body.lighter(125), std::max(2.0, radius * 0.32),
-                        Qt::SolidLine, Qt::RoundCap));
-    painter.drawLine(QPointF(0.0, 0.0), QPointF(barrelLength, 0.0));
-
+    painter.scale(mazeScale_, mazeScale_);
     painter.setPen(Qt::NoPen);
-    painter.setBrush(body);
-    painter.drawEllipse(QPointF(0.0, 0.0), std::max(2.0, radius * 0.34),
-                        std::max(2.0, radius * 0.34));
-
+    for (int i = 0; i < 3; ++i) {
+        painter.setBrush(QColor(0, 0, 0, 58));
+        painter.drawEllipse(QPointF(1, 2), 16. - i, 16. - i);
+    }
+    painter.rotate(tank.angle * 180 / kPi);
+    painter.setPen(QPen(ink, 1.6));
+    for (int side : {-1, 1}) {
+        painter.setBrush(c.darker(220));
+        painter.drawRoundedRect(QRectF(-10, side * 10 - 3, 20, 6), 2, 2);
+        for (int x = -8; x <= 8; x += 4)
+            painter.fillRect(x, side * 10 - 2, 2, 4, c.lighter(125));
+    }
+    painter.setBrush(c);
+    painter.drawPolygon(
+        QPolygonF{{-13, -6}, {-8, -9}, {7, -9}, {14, -4}, {14, 4}, {7, 9}, {-8, 9}, {-13, 6}});
+    painter.fillRect(-10, -7, 17, 2, c.lighter(150));
+    painter.fillRect(-10, 5, 17, 2, c.darker(155));
+    for (int y : {-4, 1})
+        painter.fillRect(-12, y, 4, 3, ink);
+    if (bot)
+        for (int y : {-4, 0, 4})
+            painter.fillRect(-11, y, 2, 2, QColor("#ffc552"));
+    painter.save();
+    painter.translate(-3 * kick * kick, 0);
+    painter.setBrush(c.darker(132));
+    painter.drawRect(QRectF(6, -3, 16, 6));
+    painter.fillRect(8, -2, 13, 2, c.lighter(155));
+    painter.fillRect(19, -4, 5, 8, ink);
+    painter.fillRect(20, -3, 3, 6, c);
+    painter.fillRect(23, -2, 1, 4, Qt::white);
+    if (kick > .48) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(255, 209, 83, int(255 * kick)));
+        painter.drawPolygon(QPolygonF{{24, 0}, {30, -7}, {29, -2}, {41, 0}, {29, 2}, {30, 7}});
+        painter.setBrush(Qt::white);
+        painter.drawEllipse(QPointF(27, 0), 5, 2);
+    }
+    painter.restore();
+    painter.setBrush(c.darker(145));
+    if (isPlayer1)
+        painter.drawEllipse(QPointF(), 7, 7);
+    else if (bot)
+        painter.drawPolygon(QPolygonF{{-8, 0}, {-4, -7}, {5, -7}, {9, 0}, {5, 7}, {-4, 7}});
+    else
+        painter.drawRoundedRect(QRectF(-7, -7, 15, 14), 3, 3);
+    painter.setBrush(bot ? ink : c.lighter(128));
+    painter.drawEllipse(QPointF(-1, -1), 4, 4);
+    if (bot)
+        painter.fillRect(-2, -2, 6, 3, QColor("#ff6677"));
+    else
+        painter.fillRect(-3, -4, 4, 2, Qt::white);
     painter.restore();
 }
 
@@ -934,12 +1201,27 @@ void GameCanvas::drawBullet(QPainter &painter, const core::Bullet &bullet) const
     }
 
     const bool fromPlayer1 = bullet.ownerId == world_.tank(core::PlayerId::Player1).id;
-    const QColor color = fromPlayer1 ? kP1Bullet : kP2Bullet;
-    const double radius = std::max(2.0, bullet.radius * mazeScale_);
-
+    QColor color = fromPlayer1                              ? kP1Body
+                   : world_.mode() == core::GameMode::VsBot ? QColor("#ff5066")
+                                                            : kP2Body;
+    QPointF c = worldToScreen(bullet.pos);
+    double r = bullet.radius * mazeScale_;
+    QPointF v(bullet.vel.x, bullet.vel.y);
+    QPointF tail = c - v * (r * 4 / std::max(1., std::hypot(v.x(), v.y())));
+    QLinearGradient trail(c, tail);
+    trail.setColorAt(0, color);
+    trail.setColorAt(1, Qt::transparent);
+    painter.setPen(QPen(QBrush(trail), r * 1.3));
+    painter.drawLine(c, tail);
     painter.setPen(Qt::NoPen);
-    painter.setBrush(color);
-    painter.drawEllipse(worldToScreen(bullet.pos), radius, radius);
+    QRadialGradient glow(c, r * 2.6);
+    glow.setColorAt(0, Qt::white);
+    glow.setColorAt(.36, color);
+    glow.setColorAt(1, Qt::transparent);
+    painter.setBrush(glow);
+    painter.drawEllipse(c, r * 2.6, r * 2.6);
+    painter.setBrush(Qt::white);
+    painter.drawEllipse(c, r * .7, r * .7);
 }
 
 void GameCanvas::drawExplosions(QPainter &painter) const
@@ -953,14 +1235,21 @@ void GameCanvas::drawExplosions(QPainter &painter) const
             1.0, explosion.radius * mazeScale_ * (0.25 + 0.75 * progress));
         const int alpha = static_cast<int>(200.0 * (1.0 - progress));
 
-        QColor fill = kExplosion;
-        fill.setAlpha(alpha);
-        QColor outline = kExplosion;
-        outline.setAlpha(alpha);
-
-        painter.setPen(QPen(outline, 2.0));
-        painter.setBrush(fill);
-        painter.drawEllipse(worldToScreen(explosion.position), radius, radius);
+        auto c = worldToScreen(explosion.position);
+        painter.save();
+        painter.translate(c);
+        painter.setPen(QPen(QColor(255, 134, 44, alpha), 3));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(QPointF(), radius, radius);
+        painter.setBrush(QColor(255, 247, 184, int(255 * std::max(0., 1 - 3 * progress))));
+        painter.setPen(Qt::NoPen);
+        painter.drawEllipse(QPointF(), radius * .95, radius * .95);
+        for (int i = 0; i < 13; ++i) {
+            painter.rotate(360. / 13);
+            painter.setPen(QPen(QColor(255, 212, 98, alpha), 2));
+            painter.drawLine(QPointF(radius * .75, 0), QPointF(radius * (1.3 + (i % 3) * .26), 0));
+        }
+        painter.restore();
     }
 }
 
@@ -986,13 +1275,22 @@ void GameCanvas::drawSanityEdgeTint(QPainter &painter) const
         return;
     }
     const QRectF field(mazeOffset_.x(), mazeOffset_.y(), fieldWidth, fieldHeight);
-    QColor tint(88, 28, 135);
-    tint.setAlpha(static_cast<int>(24.0 + 76.0 * static_cast<double>(maxDistortion)));
-
     painter.save();
+    painter.setClipRect(field);
+    const double pulse = .86 + .14 * sin(fx_.time * 5);
+    QColor tint(155, 28, 99, int(144 * maxDistortion * pulse));
+    for (int i = 0; i < 4; ++i) {
+        bool horizontal = i < 2;
+        QPointF edge = i % 2 ? field.bottomRight() : field.topLeft();
+        QPointF dir = horizontal ? QPointF(0, 42) : QPointF(42, 0);
+        QLinearGradient fade(edge, edge + dir * (i % 2 ? -1 : 1));
+        fade.setColorAt(0, tint);
+        fade.setColorAt(1, Qt::transparent);
+        painter.fillRect(field, fade);
+    }
     painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(tint, 10.0));
-    painter.drawRoundedRect(field.adjusted(5.0, 5.0, -5.0, -5.0), 6.0, 6.0);
+    painter.setPen(QPen(QColor(255, 65, 127, int(255 * maxDistortion * pulse)), 4));
+    painter.drawRect(field);
     painter.restore();
 }
 
@@ -1010,10 +1308,12 @@ void GameCanvas::drawHud(QPainter &painter) const
     const core::Tank &p1 = world_.tank(core::PlayerId::Player1);
     const core::Tank &p2 = world_.tank(core::PlayerId::Player2);
     const bool vsBot = world_.mode() == core::GameMode::VsBot;
-    const int maxActive = std::max(1, world_.config().maxActiveBullets);
 
-    const double margin = 14.0;
+    const double margin = 18.0;
     const double centerWidth = 220.0;
+    painter.setPen(QPen(kHudBorder, 1));
+    painter.setBrush(QColor("#101b2c"));
+    painter.drawRoundedRect(QRectF(w / 2 - 96, 1, 192, h - 2), 5, 5);
     const double sectionWidth = std::max(220.0, (w - centerWidth) * 0.5 - margin);
     const double leftX = margin;
     const double rightX = w - margin - sectionWidth;
@@ -1021,6 +1321,17 @@ void GameCanvas::drawHud(QPainter &painter) const
     auto drawSection = [&](double x, const core::Tank &tank, const QString &name,
                            const QColor &accent, bool showChips, bool isP1) {
         const double sectionRight = x + sectionWidth;
+        const auto player = isP1 ? core::PlayerId::Player1 : core::PlayerId::Player2;
+        const int maxActive = std::max(1, world_.config().maxActiveBullets +
+                                              world_.playerModifiers(player).bonusMaxBullets);
+        QLinearGradient plate(0, 0, 0, h);
+        plate.setColorAt(0, QColor("#223449"));
+        plate.setColorAt(1, QColor("#101927"));
+        painter.setPen(QPen(kHudBorder, 1));
+        painter.setBrush(plate);
+        painter.drawRect(QRectF(x - 9, 1, sectionWidth + 16, h - 2));
+        painter.fillRect(QRectF(x - 10, 2, 4, h - 4), accent);
+        painter.fillRect(QRectF(x, 2, sectionWidth * .37, 2), accent);
 
         painter.setFont(uiFont(16, true));
         painter.setPen(accent);
@@ -1038,9 +1349,9 @@ void GameCanvas::drawHud(QPainter &painter) const
             const double sanityW =
                 static_cast<double>(sanityMetrics.horizontalAdvance(sanityText)) + 20.0;
             const QRectF sanityBadge(x + 92.0, 5.0, sanityW, 22.0);
-            QColor fill(30, 41, 59);
-            QColor border(71, 85, 105);
-            QColor textColor = kTextLight;
+            QColor fill("#392639");
+            QColor border("#b28b5b");
+            QColor textColor("#ffdf99");
             if (sanity < 30) {
                 fill = QColor(76, 20, 52);
                 border = QColor(219, 39, 119);
@@ -1067,7 +1378,7 @@ void GameCanvas::drawHud(QPainter &painter) const
                          Qt::AlignRight | Qt::AlignVCenter,
                          QString::number(isP1 ? world_.scores()[0] : world_.scores()[1]));
 
-        const double rowY = 38.0;
+        const double rowY = 33.0;
         const double rowH = 22.0;
         const double blockY = rowY + 3.0;
         double cursor = x;
@@ -1079,7 +1390,7 @@ void GameCanvas::drawHud(QPainter &painter) const
         cursor += 44.0;
 
         const int maxHp = std::max(1, tank.maxHp);
-        const double blockW = 10.0;
+        const double blockW = std::min(16., (sectionWidth - 202) * .56 / maxHp - 3);
         const double blockGap = 3.0;
         for (int i = 0; i < maxHp; ++i) {
             const QRectF block(cursor + i * (blockW + blockGap), blockY, blockW, 16.0);
@@ -1107,13 +1418,16 @@ void GameCanvas::drawHud(QPainter &painter) const
                          Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("子弹"));
         cursor += 44.0;
 
-        const double slotW = 9.0;
+        const double slotW = std::min(10., (sectionWidth - 202) * .44 / maxActive - 3);
         for (int i = 0; i < maxActive; ++i) {
             const QRectF slot(cursor + i * (slotW + 3.0), blockY, slotW, 16.0);
             if (i < tank.activeBullets) {
                 painter.setPen(Qt::NoPen);
                 painter.setBrush(accent);
+                painter.fillRect(slot.adjusted(-2, -2, 2, 2),
+                                 QColor(accent.red(), accent.green(), accent.blue(), 48));
                 painter.drawRoundedRect(slot, 3.0, 3.0);
+                painter.fillRect(slot.adjusted(1, 2, -1, -11), Qt::white);
             } else {
                 painter.setPen(QPen(accent, 1.5));
                 painter.setBrush(Qt::NoBrush);
@@ -1149,7 +1463,7 @@ void GameCanvas::drawHud(QPainter &painter) const
         painter.setFont(chipFont);
         const QFontMetrics metrics(chipFont);
         double chipX = x;
-        const double chipY = 60.0;
+        const double chipY = 58.0;
         const double chipH = 21.0;
         for (int key : keys) {
             const QString text = keyDisplayName(key);
@@ -1162,7 +1476,7 @@ void GameCanvas::drawHud(QPainter &painter) const
                 painter.drawRoundedRect(chip, 5.0, 5.0);
                 painter.setPen(kKeyChipUnbound);
             } else {
-                painter.setPen(QPen(QColor(122, 24, 24), 1.2));
+                painter.setPen(QPen(QColor(92, 134, 155), 1.2));
                 painter.setBrush(kKeyChipFill);
                 painter.drawRoundedRect(chip, 5.0, 5.0);
                 painter.setPen(kKeyChipText);
@@ -1174,7 +1488,7 @@ void GameCanvas::drawHud(QPainter &painter) const
 
     drawSection(leftX, p1, QStringLiteral("玩家 1"), kP1Body, true, true);
     drawSection(rightX, p2, vsBot ? QStringLiteral("人机") : QStringLiteral("玩家 2"),
-                kP2Body, !vsBot, false);
+                vsBot ? QColor("#ff6073") : kP2Body, !vsBot, false);
 
     const double cx = w * 0.5;
     const QString modeText = vsBot ? QStringLiteral("人机对战") : QStringLiteral("双人对战");
@@ -1194,7 +1508,7 @@ void GameCanvas::drawHud(QPainter &painter) const
         badgeLeft = cx - (badgeW + 6.0 + pillW) * 0.5;
     }
     const QRectF badge(badgeLeft, 5.0, badgeW, 26.0);
-    painter.setPen(QPen(QColor(122, 24, 24), 1.5));
+    painter.setPen(QPen(QColor(92, 134, 155), 1.5));
     painter.setBrush(kKeyChipFill);
     painter.drawRoundedRect(badge, 6.0, 6.0);
     painter.setPen(kKeyChipText);
@@ -1202,8 +1516,8 @@ void GameCanvas::drawHud(QPainter &painter) const
 
     if (feast) {
         const QRectF pill(badgeLeft + badgeW + 6.0, 5.0, pillW, 26.0);
-        painter.setPen(QPen(QColor(216, 180, 254), 1.5));
-        painter.setBrush(QColor(88, 28, 135));
+        painter.setPen(QPen(QColor(234, 176, 98), 1.5));
+        painter.setBrush(QColor(122, 34, 68));
         painter.drawRoundedRect(pill, 13.0, 13.0);
         painter.setFont(uiFont(15, true));
         painter.setPen(QColor(245, 235, 255));
@@ -1216,7 +1530,7 @@ void GameCanvas::drawHud(QPainter &painter) const
                      QStringLiteral("VS"));
 
     painter.setFont(uiFont(15, true));
-    painter.setPen(QColor(253, 224, 71));
+    painter.setPen(QColor("#abc5d6"));
     painter.drawText(QRectF(cx - 100.0, 60.0, 200.0, 22.0), Qt::AlignCenter,
                      QStringLiteral("FPS %1 · %2 ms")
                          .arg(fps_, 0, 'f', 0)

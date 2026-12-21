@@ -79,6 +79,17 @@ private:
     double fps_ = 0.0;
     double frameTimeMs_ = 0.0;
 
+    struct Scorch {
+        tank::core::Vec2 point;
+        double life;
+    };
+    struct Effects {
+        std::vector<Scorch> scars;
+        double recoil[2]{};
+        double shake = 0;
+        double time = 0;
+    } fx_;
+    tank::core::RuleSet cachedRules_ = tank::core::RuleSet::Classic;
     QPixmap mazeCache_;
     double mazeScale_ = 1.0;
     QPointF mazeOffset_{0.0, 0.0};
