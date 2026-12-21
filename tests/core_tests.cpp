@@ -358,6 +358,92 @@ void testWorldSimultaneousKillIsDraw()
     assert(world.scores()[1] == 0);
 }
 
+void testWorldGraceWindowDrawAndWin()
+{
+    GameConfig cfg = oneCellConfig();
+    cfg.tankMaxHp = 1;
+    const PlayerInput idle;
+
+    // P2 dies; its in-flight bullet kills P1 inside the 0.5s grace window.
+    GameWorld world;
+    world.setMode(GameMode::Local2P);
+    world.setRuleSet(RuleSet::Feast);
+    world.config() = cfg;
+    world.resetRound(17);
+    Tank &p1 = world.tank(PlayerId::Player1);
+    Tank &p2 = world.tank(PlayerId::Player2);
+
+    p1.pos = {80.0, 300.0};
+    p2.pos = {80.0, 100.0};
+    p2.angle = 0.0;
+    PlayerInput p2Fire;
+    p2Fire.fire = true;
+    world.step(0.05, idle, p2Fire);
+    assert(world.bullets().size() == 1);
+
+    p1.pos = {100.0, 300.0};
+    p1.angle = 0.0;
+    p2.pos = {160.0, 300.0};
+    PlayerInput p1Fire;
+    p1Fire.fire = true;
+    world.step(0.05, p1Fire, idle);
+    assert(!p2.alive && p1.alive);
+    assert(world.roundOutcome() == RoundOutcome::None);
+    assert(world.roundEndTimerSec() > 0.0);
+
+    // Still inside the grace window: P1 is vulnerable to P2's live bullet.
+    assert(world.bullets().size() == 1);
+    const Vec2 incoming = world.bullets()[0].pos;
+    p1.pos = {incoming.x + 10.0, incoming.y};
+    world.step(0.05, idle, p2Fire); // dead P2's fire input is ignored
+    assert(!p1.alive);
+    assert(world.bullets().empty());
+    bool p1Exploded = false;
+    for (const ExplosionEffect &explosion : world.explosions()) {
+        if (approx(explosion.position.x, p1.pos.x)
+            && approx(explosion.position.y, p1.pos.y)) {
+            p1Exploded = true;
+        }
+    }
+    assert(p1Exploded);
+
+    int guard = 0;
+    while (world.roundOutcome() == RoundOutcome::None && guard++ < 20) {
+        world.step(0.05, idle, idle);
+    }
+    assert(world.roundOutcome() == RoundOutcome::Draw);
+    assert(world.scores()[0] == 0 && world.scores()[1] == 0);
+    assert(world.playerSanity(PlayerId::Player1) == 100);
+    assert(world.playerSanity(PlayerId::Player2) == 100);
+    assert(!world.hasPendingDraft());
+    assert(world.draftStage() == DraftStage::None);
+
+    // No second hit: the same window locks as P1Win once 0.5s elapses.
+    GameWorld winWorld;
+    winWorld.setMode(GameMode::Local2P);
+    winWorld.setRuleSet(RuleSet::Feast);
+    winWorld.config() = cfg;
+    winWorld.resetRound(19);
+    Tank &w1 = winWorld.tank(PlayerId::Player1);
+    Tank &w2 = winWorld.tank(PlayerId::Player2);
+    w1.pos = {100.0, 300.0};
+    w1.angle = 0.0;
+    w2.pos = {160.0, 300.0};
+    winWorld.step(0.05, p1Fire, idle);
+    assert(!w2.alive && w1.alive);
+    assert(winWorld.roundOutcome() == RoundOutcome::None);
+    for (int i = 0; i < 4; ++i) {
+        winWorld.step(0.05, idle, idle);
+    }
+    assert(winWorld.roundOutcome() == RoundOutcome::None);
+    guard = 0;
+    while (winWorld.roundOutcome() == RoundOutcome::None && guard++ < 20) {
+        winWorld.step(0.05, idle, idle);
+    }
+    assert(winWorld.roundOutcome() == RoundOutcome::Player1Wins);
+    assert(winWorld.scores()[0] == 1 && winWorld.scores()[1] == 0);
+}
+
 void testBotPathAcrossMazeSeeds()
 {
     for (std::uint32_t seed = 1; seed <= 10; ++seed) {
@@ -1274,6 +1360,7 @@ int main()
     testWorldBulletExpiryReleasesActiveBullets();
     testWorldTankMaxHpAndSecondHit();
     testWorldSimultaneousKillIsDraw();
+    testWorldGraceWindowDrawAndWin();
     testBotPathAcrossMazeSeeds();
     testBotAimsMovesAndFiresWhenAligned();
     testBotBlocksFireBehindWallOrOffTarget();

@@ -459,6 +459,25 @@ Runtime smoke check:
 - Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
 - Launch smoke: alive after 3s, title `"坦克大战"`, closed → exit `0`.
 
+## Step 4C-2a — 0.5s Settlement Grace Window
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `ca269ac` — "Step 4C-1: Feast Scheme B, natural sanity drain, and low-sanity recoil" (local only).
+- **Status:** Builds and tests pass; not committed or pushed.
+- **Scope:** `src/core/GameWorld.cpp`, `tests/core_tests.cpp`, `DEV_LOG.md` only; `BotController`, `src/ui/`, `src/render/`, `CMakeLists.txt` untouched.
+
+### Changes
+
+- `GameWorld.cpp` — `kRoundEndDelaySeconds` raised from `0.35` to `0.5`. While one tank is dead and `roundOutcome` is still unlocked, `step()` still advances bullets and applies bullet-vs-tank damage to the surviving tank (dead tanks cannot move, collide, or fire). A second kill inside the window triggers the survivor's explosion and settles as `Draw` (no score, no Feast natural sanity drain, no draft); otherwise `lockRoundOutcome()` runs once at the 0.5s expiry as `P1Win`/`P2Win` (+1 score), and later steps return early before updating bullets.
+- `tests/core_tests.cpp` — added `testWorldGraceWindowDrawAndWin`: P2 killed, in-flight P2 bullet kills P1 inside 0.5s → `Draw` with 0 score, Feast sanity unchanged (100/100), no draft; separate no-second-hit world locks as `Player1Wins` with `+1` score after 0.5s.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` → exit `0`.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
+- `windeployqt6` skipped until Step 4C-2b.
+
 
 
 

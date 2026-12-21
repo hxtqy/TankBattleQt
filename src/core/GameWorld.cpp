@@ -8,7 +8,7 @@
 namespace tank::core {
 namespace {
 
-constexpr double kRoundEndDelaySeconds = 0.35;
+constexpr double kRoundEndDelaySeconds = 0.5;
 constexpr double kExplosionDurationSeconds = 0.4;
 constexpr int kBulletDamage = 1;
 constexpr int kNaturalSanityDrain = 15;
