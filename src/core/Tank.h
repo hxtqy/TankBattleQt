@@ -24,7 +24,9 @@ struct Tank {
     void applyMovement(float dt,
                        const PlayerInput &input,
                        const GameConfig &cfg,
-                       const std::vector<WallRect> &walls);
+                       const std::vector<WallRect> &walls,
+                       float moveSpeedMult = 1.0f,
+                       float turnSpeedMult = 1.0f);
 
     static void resolveTankOverlap(Tank &a,
                                    Tank &b,

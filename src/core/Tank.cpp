@@ -61,7 +61,8 @@ void resolveAgainstWalls(Vec2 &pos, double radius, const std::vector<WallRect> &
 } // namespace
 
 void Tank::applyMovement(float dt, const PlayerInput &input, const GameConfig &cfg,
-                         const std::vector<WallRect> &walls)
+                         const std::vector<WallRect> &walls, float moveSpeedMult,
+                         float turnSpeedMult)
 {
     const double step = dt > 0.0f ? static_cast<double>(dt) : 0.0;
     fireCooldownSec = std::max(0.0, fireCooldownSec - step);
@@ -69,14 +70,16 @@ void Tank::applyMovement(float dt, const PlayerInput &input, const GameConfig &c
         return;
     }
 
+    const double moveMult = moveSpeedMult > 0.0f ? static_cast<double>(moveSpeedMult) : 1.0;
+    const double turnMult = turnSpeedMult > 0.0f ? static_cast<double>(turnSpeedMult) : 1.0;
     const double turnInput = std::clamp(static_cast<double>(input.moveX), -1.0, 1.0);
     const double driveInput = std::clamp(static_cast<double>(input.moveY), -1.0, 1.0);
 
     // Y-down coordinates: increasing the angle turns clockwise (right).
-    angle += turnInput * cfg.tankTurnRate * step;
+    angle += turnInput * cfg.tankTurnRate * turnMult * step;
 
     const Vec2 forward{std::cos(angle), std::sin(angle)};
-    pos += forward * (cfg.tankSpeed * driveInput * step);
+    pos += forward * (cfg.tankSpeed * moveMult * driveInput * step);
 
     resolveAgainstWalls(pos, cfg.tankRadius, walls);
 }

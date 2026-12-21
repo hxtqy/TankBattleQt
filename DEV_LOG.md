@@ -342,3 +342,27 @@ Runtime smoke check:
 - Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
 - Launch smoke: title `"坦克大战"`, 3s, closes exit `0`.
 
+## Step 4A-1 — Feast Mode Core Layer (Cards, Modifiers, Sanity & Draft State Machine)
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `5989f16` — "Step 4-fix: add muzzle-blocked backfire and bot safe range" (local only).
+- **Status:** Core builds and tests pass; no UI/render/CMake edits; no `windeployqt` this step.
+- **Scope:** `src/core/` and `tests/core_tests.cpp` only; zero Qt includes; no MLP/tree search/LLM/Chinese strings in core; not committed or pushed.
+
+### Files
+
+- `src/core/GameState.h` — added `RuleSet { Classic, Feast }`, `TankModifiers` (neutral defaults), `CardId` (8 cards: `SwiftTreads`, `HighVelocity`, `RapidFire`, `ExtraBounce`, `ExpandedMag`, `TwinBarrel`, `WineFrenzy`, `AbyssArmor`), `isCursedCard()`, and `applyCard()` with card effects plus modifier/sanity clamping (sanity `0..100`).
+- `src/core/Tank.h` / `Tank.cpp` — `applyMovement()` takes optional `moveSpeedMult` / `turnSpeedMult` (defaults `1.0f`, existing call sites unchanged).
+- `src/core/Bullet.h` / `Bullet.cpp` — per-bullet `maxBounces` (0/negative falls back to `cfg.bulletMaxBounces`); spawn uses the shooter's effective bullet speed; `step()` enforces the per-bullet bounce limit.
+- `src/core/GameWorld.h` / `GameWorld.cpp` — per-player modifiers/sanity, `ruleSet_`, world RNG, pending draft state; `setRuleSet`, `ruleSet`, `playerModifiers`, `playerSanity`, `distortionLevel`, `hasPendingDraft`, `pendingDraftPlayer`, `draftChoices`, `selectDraftCard`, `skipDraft`. `tryFire` checks ammo cap `maxActiveBullets + bonusMaxBullets`, checks muzzle blockage once on the center barrel (blocked → 1 explosion + `damageTank(tank, 1)` + effective cooldown, 0 bullets even with `doubleShot`), and spawns 2 shots at `angle ± 0.10` when `doubleShot` is set (per-shot ammo check; angled blocked shot skipped). Feast passives: sanity `< 60` → `*1.10` move & bullet speed; sanity `< 30` → extra `*0.85` cooldown; cooldown always clamped `>= 0.05s`. `lockRoundOutcome` generates 3 distinct draft choices (≥1 cursed) deterministically on non-draw wins in Feast; VsBot drafts for P1, Local2P drafts for the loser. `resetRound` preserves Feast modifiers/sanity, sets HP to `tankMaxHp + bonusMaxHp`, clears draft; `resetMatch` resets modifiers/sanity/draft/RNG; VsBot `selectDraftCard`/`skipDraft` auto-pick 1 card for the bot from the 8-card pool.
+- `tests/core_tests.cpp` — added `testFeastClassicNeutrality`, `testFeastDraftFlow`, `testFeastClampingAndDoubleShot` (draft flow both modes, skip/invalid select, resetMatch, clamping, ammo cap, doubleShot blocked-muzzle 1-damage/0-bullet safety, open-space double shot).
+- `DEV_LOG.md` — this entry.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` → exit `0`.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
+- `windeployqt6` skipped (deferred to 4A-2).
+
+

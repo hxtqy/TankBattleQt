@@ -58,6 +58,23 @@ GameConfig oneCellConfig()
     return cfg;
 }
 
+bool neutralModifiers(const TankModifiers &mod)
+{
+    return mod.moveSpeedMult == 1.0f && mod.turnSpeedMult == 1.0f
+           && mod.bulletSpeedMult == 1.0f && mod.cooldownMult == 1.0f
+           && mod.bonusMaxBounces == 0 && mod.bonusMaxBullets == 0
+           && mod.bonusMaxHp == 0 && !mod.doubleShot;
+}
+
+bool sameModifiers(const TankModifiers &a, const TankModifiers &b)
+{
+    return a.moveSpeedMult == b.moveSpeedMult && a.turnSpeedMult == b.turnSpeedMult
+           && a.bulletSpeedMult == b.bulletSpeedMult && a.cooldownMult == b.cooldownMult
+           && a.bonusMaxBounces == b.bonusMaxBounces
+           && a.bonusMaxBullets == b.bonusMaxBullets
+           && a.bonusMaxHp == b.bonusMaxHp && a.doubleShot == b.doubleShot;
+}
+
 void testMazeSeedsAndSpawns()
 {
     const GameConfig cfg;
@@ -591,6 +608,333 @@ void testBotBlocksFireWhenFacingWallInMuzzleRange()
     assert(!input.fire);
 }
 
+void testFeastClassicNeutrality()
+{
+    GameWorld world;
+    world.config() = oneCellConfig();
+    world.setMode(GameMode::Local2P);
+    assert(world.ruleSet() == RuleSet::Classic);
+    world.resetRound(31);
+
+    assert(world.playerSanity(PlayerId::Player1) == 100);
+    assert(world.playerSanity(PlayerId::Player2) == 100);
+    assert(world.distortionLevel(PlayerId::Player1) == 0.0f);
+    assert(world.distortionLevel(PlayerId::Player2) == 0.0f);
+    assert(neutralModifiers(world.playerModifiers(PlayerId::Player1)));
+    assert(neutralModifiers(world.playerModifiers(PlayerId::Player2)));
+    assert(!world.hasPendingDraft());
+    assert(world.draftChoices().empty());
+
+    Tank &p1 = world.tank(PlayerId::Player1);
+    Tank &p2 = world.tank(PlayerId::Player2);
+    p1.pos = {100.0, 100.0};
+    p1.angle = 0.0;
+    p2.pos = {140.0, 100.0};
+    p2.angle = 0.0;
+
+    PlayerInput fire;
+    fire.fire = true;
+    const PlayerInput idle;
+    for (int i = 0; i < 100 && world.roundOutcome() == RoundOutcome::None; ++i) {
+        world.step(0.05, fire, idle);
+    }
+    assert(world.roundOutcome() == RoundOutcome::Player1Wins);
+    assert(!world.hasPendingDraft());
+    assert(world.draftChoices().empty());
+    assert(!world.selectDraftCard(CardId::AbyssArmor));
+    assert(!world.skipDraft());
+}
+
+void testFeastDraftFlow()
+{
+    GameWorld world;
+    world.config() = oneCellConfig();
+    world.setMode(GameMode::VsBot);
+    world.setRuleSet(RuleSet::Feast);
+    assert(world.ruleSet() == RuleSet::Feast);
+    world.resetRound(41);
+
+    auto playBotRound = [&world]() {
+        Tank &p1 = world.tank(PlayerId::Player1);
+        Tank &p2 = world.tank(PlayerId::Player2);
+        p1.pos = {100.0, 100.0};
+        p1.angle = 0.0;
+        p2.pos = {140.0, 100.0};
+        p2.angle = 0.0; // bot faces away and needs ~0.9s to aim back
+        PlayerInput fire;
+        fire.fire = true;
+        const PlayerInput idle;
+        int guard = 0;
+        while (world.roundOutcome() == RoundOutcome::None && guard++ < 300) {
+            world.step(0.05, fire, idle);
+        }
+        assert(world.roundOutcome() == RoundOutcome::Player1Wins);
+    };
+
+    const int firstRound = world.roundNumber();
+    for (int round = 0; round < 3; ++round) {
+        playBotRound();
+
+        assert(world.hasPendingDraft());
+        assert(world.pendingDraftPlayer() == PlayerId::Player1);
+        const std::vector<CardId> choices = world.draftChoices();
+        assert(choices.size() == 3);
+        assert(choices[0] != choices[1] && choices[0] != choices[2]
+               && choices[1] != choices[2]);
+        int cursedCount = 0;
+        for (CardId card : choices) {
+            cursedCount += isCursedCard(card) ? 1 : 0;
+        }
+        assert(cursedCount >= 1);
+
+        CardId chosen = choices[0];
+        for (CardId card : choices) {
+            if (isCursedCard(card)) {
+                chosen = card;
+                break;
+            }
+        }
+
+        const int sanityBefore = world.playerSanity(PlayerId::Player1);
+        const TankModifiers p1Before = world.playerModifiers(PlayerId::Player1);
+        const TankModifiers botBefore = world.playerModifiers(PlayerId::Player2);
+        const int botSanityBefore = world.playerSanity(PlayerId::Player2);
+
+        assert(world.selectDraftCard(chosen));
+
+        const TankModifiers &botAfter = world.playerModifiers(PlayerId::Player2);
+        assert(world.playerSanity(PlayerId::Player1)
+               == sanityBefore - (chosen == CardId::WineFrenzy ? 22 : 20));
+        assert(!sameModifiers(p1Before, world.playerModifiers(PlayerId::Player1)));
+        if (round == 0) {
+            assert(!sameModifiers(botBefore, botAfter)
+                   || world.playerSanity(PlayerId::Player2) < botSanityBefore);
+        }
+        assert(world.mode() == GameMode::VsBot);
+        assert(!world.hasPendingDraft());
+        assert(world.draftChoices().empty());
+        assert(world.roundOutcome() == RoundOutcome::None);
+        assert(world.roundNumber() == firstRound + round + 1);
+
+        const Tank &p1 = world.tank(PlayerId::Player1);
+        const int expectedHp =
+            world.config().tankMaxHp + world.playerModifiers(PlayerId::Player1).bonusMaxHp;
+        assert(p1.maxHp == expectedHp && p1.hp == expectedHp && p1.alive);
+    }
+    assert(world.playerSanity(PlayerId::Player1) < 60);
+    const float distortion = world.distortionLevel(PlayerId::Player1);
+    assert(distortion > 0.0f && distortion <= 1.0f);
+    assert(approx(distortion, (60.0 - world.playerSanity(PlayerId::Player1)) / 60.0, 1e-5));
+    assert(!world.selectDraftCard(CardId::SwiftTreads));
+
+    // Local 2P: the loser gets the catch-up draft.
+    GameWorld local;
+    local.config() = oneCellConfig();
+    local.setMode(GameMode::Local2P);
+    local.setRuleSet(RuleSet::Feast);
+    local.resetRound(53);
+
+    auto playLocalLoss = [&local]() {
+        Tank &p1 = local.tank(PlayerId::Player1);
+        Tank &p2 = local.tank(PlayerId::Player2);
+        p2.pos = {100.0, 100.0};
+        p2.angle = 0.0;
+        p1.pos = {140.0, 100.0};
+        p1.angle = 0.0;
+        PlayerInput p2Fire;
+        p2Fire.fire = true;
+        const PlayerInput idle;
+        int guard = 0;
+        while (local.roundOutcome() == RoundOutcome::None && guard++ < 400) {
+            local.step(0.05, idle, p2Fire);
+        }
+        assert(local.roundOutcome() == RoundOutcome::Player2Wins);
+        assert(local.hasPendingDraft());
+        assert(local.pendingDraftPlayer() == PlayerId::Player1);
+        assert(local.draftChoices().size() == 3);
+    };
+
+    playLocalLoss();
+    assert(local.skipDraft());
+    assert(!local.hasPendingDraft());
+    assert(local.roundOutcome() == RoundOutcome::None);
+
+    playLocalLoss();
+    CardId absent = CardId::SwiftTreads;
+    for (int i = 0; i < 8; ++i) {
+        const CardId candidate = static_cast<CardId>(i);
+        bool offered = false;
+        for (CardId card : local.draftChoices()) {
+            if (card == candidate) {
+                offered = true;
+                break;
+            }
+        }
+        if (!offered) {
+            absent = candidate;
+            break;
+        }
+    }
+    assert(!local.selectDraftCard(absent));
+    assert(local.hasPendingDraft());
+
+    const CardId pick = local.draftChoices()[0];
+    assert(local.selectDraftCard(pick));
+    assert(!neutralModifiers(local.playerModifiers(PlayerId::Player1)));
+    assert(neutralModifiers(local.playerModifiers(PlayerId::Player2)));
+    assert(local.roundOutcome() == RoundOutcome::None);
+    assert(!local.hasPendingDraft());
+
+    local.resetMatch();
+    assert(local.playerSanity(PlayerId::Player1) == 100);
+    assert(local.playerSanity(PlayerId::Player2) == 100);
+    assert(neutralModifiers(local.playerModifiers(PlayerId::Player1)));
+    assert(neutralModifiers(local.playerModifiers(PlayerId::Player2)));
+    assert(local.distortionLevel(PlayerId::Player1) == 0.0f);
+    assert(!local.hasPendingDraft());
+    assert(local.ruleSet() == RuleSet::Feast);
+}
+
+void testFeastClampingAndDoubleShot()
+{
+    TankModifiers mod;
+    int sanity = 100;
+    const CardId allCards[8] = {
+        CardId::SwiftTreads, CardId::HighVelocity, CardId::RapidFire,
+        CardId::ExtraBounce, CardId::ExpandedMag, CardId::TwinBarrel,
+        CardId::WineFrenzy, CardId::AbyssArmor,
+    };
+    for (int repeat = 0; repeat < 50; ++repeat) {
+        for (CardId card : allCards) {
+            applyCard(card, mod, sanity);
+        }
+    }
+    assert(sanity == 0);
+    assert(mod.moveSpeedMult >= 0.6f && mod.moveSpeedMult <= 1.8f);
+    assert(mod.turnSpeedMult >= 0.6f && mod.turnSpeedMult <= 1.8f);
+    assert(mod.bulletSpeedMult >= 0.7f && mod.bulletSpeedMult <= 1.8f);
+    assert(mod.cooldownMult >= 0.45f && mod.cooldownMult <= 1.5f);
+    assert(mod.bonusMaxBounces >= 0 && mod.bonusMaxBounces <= 5);
+    assert(mod.bonusMaxBullets >= 0 && mod.bonusMaxBullets <= 5);
+    assert(mod.bonusMaxHp >= 0 && mod.bonusMaxHp <= 4);
+    assert(mod.doubleShot);
+    assert(isCursedCard(CardId::WineFrenzy) && isCursedCard(CardId::AbyssArmor));
+    assert(!isCursedCard(CardId::TwinBarrel));
+
+    TankModifiers frenzyMod;
+    int frenzySanity = 100;
+    for (int i = 0; i < 20; ++i) {
+        applyCard(CardId::WineFrenzy, frenzyMod, frenzySanity);
+    }
+    assert(approx(frenzyMod.cooldownMult, 0.45, 1e-6));
+    assert(approx(frenzyMod.bulletSpeedMult, 1.8, 1e-6));
+    assert(frenzySanity == 0);
+
+    TankModifiers armorMod;
+    int armorSanity = 100;
+    for (int i = 0; i < 20; ++i) {
+        applyCard(CardId::AbyssArmor, armorMod, armorSanity);
+    }
+    assert(armorMod.bonusMaxHp == 4);
+    assert(armorMod.bonusMaxBounces == 5);
+    assert(armorSanity == 0);
+
+    GameWorld world;
+    GameConfig cfg = oneCellConfig();
+    cfg.tankMaxHp = 3;
+    world.config() = cfg;
+    world.setMode(GameMode::Local2P);
+    world.setRuleSet(RuleSet::Feast);
+    world.resetRound(61);
+
+    auto playLoserRound = [&world]() {
+        Tank &p1 = world.tank(PlayerId::Player1);
+        Tank &p2 = world.tank(PlayerId::Player2);
+        p2.pos = {100.0, 100.0};
+        p2.angle = 0.0;
+        p1.pos = {140.0, 100.0};
+        p1.angle = 0.0;
+        PlayerInput p2Fire;
+        p2Fire.fire = true;
+        const PlayerInput idle;
+        int guard = 0;
+        while (world.roundOutcome() == RoundOutcome::None && guard++ < 600) {
+            world.step(0.05, idle, p2Fire);
+        }
+        assert(world.roundOutcome() == RoundOutcome::Player2Wins);
+        assert(world.hasPendingDraft());
+        assert(world.pendingDraftPlayer() == PlayerId::Player1);
+    };
+
+    auto givePlayerCard = [&](CardId wanted) {
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            playLoserRound();
+            bool offered = false;
+            for (CardId card : world.draftChoices()) {
+                if (card == wanted) {
+                    offered = true;
+                    break;
+                }
+            }
+            if (offered) {
+                assert(world.selectDraftCard(wanted));
+                return;
+            }
+            assert(world.skipDraft());
+        }
+        assert(false);
+    };
+
+    givePlayerCard(CardId::ExpandedMag);
+    assert(world.playerModifiers(PlayerId::Player1).bonusMaxBullets == 2);
+    Tank &p1 = world.tank(PlayerId::Player1);
+    Tank &p2 = world.tank(PlayerId::Player2);
+    p1.pos = {100.0, 100.0};
+    p1.angle = 0.0;
+    p2.pos = {400.0, 400.0};
+    p2.angle = 0.0;
+
+    PlayerInput fire;
+    fire.fire = true;
+    const PlayerInput idle;
+    const int ammoCap = world.config().maxActiveBullets
+                        + world.playerModifiers(PlayerId::Player1).bonusMaxBullets;
+    int maxSeen = 0;
+    for (int i = 0; i < 40; ++i) {
+        world.step(0.05, fire, idle);
+        const int count = static_cast<int>(world.bullets().size());
+        assert(count <= ammoCap);
+        maxSeen = std::max(maxSeen, count);
+    }
+    assert(p1.alive);
+    assert(maxSeen == ammoCap);
+
+    givePlayerCard(CardId::TwinBarrel);
+    assert(world.playerModifiers(PlayerId::Player1).doubleShot);
+    assert(world.roundOutcome() == RoundOutcome::None);
+
+    world.config().fireCooldownSec = 0.001; // effective cooldown must clamp to >= 0.05s
+    p1.pos = {460.0, 240.0};
+    p1.angle = 0.0;
+    p2.pos = {100.0, 400.0};
+    p2.angle = 0.0;
+    assert(p1.hp == 3 && p1.maxHp == 3);
+    world.step(0.05, fire, idle);
+    assert(p1.hp == 2); // doubleShot still deals at most 1 HP on a blocked muzzle
+    assert(p1.alive);
+    assert(world.bullets().empty());
+    assert(p1.activeBullets == 0);
+    assert(p1.fireCooldownSec >= 0.05 - 1e-6);
+
+    // Open-space doubleShot spawns two angled bullets.
+    p1.fireCooldownSec = 0.0;
+    p1.pos = {100.0, 240.0};
+    p1.angle = 0.0;
+    world.step(0.05, fire, idle);
+    assert(world.bullets().size() == 2);
+    assert(p1.activeBullets == 2);
+}
+
 } // namespace
 
 int main()
@@ -612,6 +956,9 @@ int main()
     testBotBlocksFireWhenFacingWallInMuzzleRange();
     testWorldVsBotDrivesP2();
     testTankDeathDropsAlive();
+    testFeastClassicNeutrality();
+    testFeastDraftFlow();
+    testFeastClampingAndDoubleShot();
 
     std::cout << "TankCoreTests: all tests passed\n";
     return 0;

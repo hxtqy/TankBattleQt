@@ -25,9 +25,21 @@ public:
     void resetMatch();
     void setMode(GameMode mode);
     GameMode mode() const { return mode_; }
+    void setRuleSet(RuleSet ruleSet);
+    RuleSet ruleSet() const { return ruleSet_; }
     void updateRules(float fireCooldownSec, int tankMaxHp);
     void togglePause();
     void step(double dt, const PlayerInput &p1, const PlayerInput &p2);
+
+    const TankModifiers &playerModifiers(PlayerId id) const;
+    int playerSanity(PlayerId id) const;
+    float distortionLevel(PlayerId id) const;
+
+    bool hasPendingDraft() const { return hasPendingDraft_; }
+    PlayerId pendingDraftPlayer() const { return pendingDraftPlayer_; }
+    const std::vector<CardId> &draftChoices() const { return draftChoices_; }
+    bool selectDraftCard(CardId card);
+    bool skipDraft();
 
     GameConfig &config() { return config_; }
     const GameConfig &config() const { return config_; }
@@ -51,15 +63,29 @@ private:
     void updateExplosions(double dt);
     void updateRoundEnd(double dt);
     void lockRoundOutcome();
+    std::uint32_t nextRandom();
+    void generateDraftChoices();
+    void autoPickBotCard();
+    double effectiveMoveSpeedMult(std::size_t index) const;
+    double effectiveTurnSpeedMult(std::size_t index) const;
+    double effectiveBulletSpeedMult(std::size_t index) const;
+    double effectiveCooldownSec(std::size_t index) const;
 
     GameConfig config_;
     GameMode mode_ = GameMode::VsBot;
+    RuleSet ruleSet_ = RuleSet::Classic;
     BotController bot_;
     Maze maze_;
     std::array<Tank, 2> tanks_;
     std::vector<Bullet> bullets_;
     std::vector<ExplosionEffect> explosions_;
     std::array<int, 2> scores_{0, 0};
+    std::array<TankModifiers, 2> modifiers_{};
+    std::array<int, 2> sanity_{100, 100};
+    bool hasPendingDraft_ = false;
+    PlayerId pendingDraftPlayer_ = PlayerId::Player1;
+    std::vector<CardId> draftChoices_;
+    std::uint32_t worldRng_ = 0x5EED1234u;
     int roundNumber_ = 1;
     bool paused_ = false;
     RoundOutcome roundOutcome_ = RoundOutcome::None;

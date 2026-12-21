@@ -14,6 +14,8 @@ struct Bullet {
     double radius = BulletRadius;
     double age = 0.0;
     int bounces = 0;
+    // Per-bullet bounce budget; 0 (or negative) falls back to cfg.bulletMaxBounces.
+    int maxBounces = 0;
     bool alive = true;
 
     static Vec2 computeMuzzleSpawn(const Tank &tank,

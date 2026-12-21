@@ -87,6 +87,7 @@ void Bullet::step(float dt, const GameConfig &cfg, const std::vector<WallRect> &
     const int substeps = std::max(
         1, static_cast<int>(std::ceil(totalDistance / maxSubstep)));
     const double subDt = stepTime / static_cast<double>(substeps);
+    const int bounceLimit = maxBounces > 0 ? maxBounces : cfg.bulletMaxBounces;
 
     for (int i = 0; i < substeps && alive; ++i) {
         bool bounced = false;
@@ -111,7 +112,7 @@ void Bullet::step(float dt, const GameConfig &cfg, const std::vector<WallRect> &
 
         if (bounced) {
             ++bounces;
-            if (bounces > cfg.bulletMaxBounces) {
+            if (bounces > bounceLimit) {
                 alive = false;
             }
         }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include "core/Vec2.h"
 
 namespace tank::core {
@@ -60,5 +62,83 @@ struct ExplosionEffect {
     double ageSeconds = 0.0;
     double durationSeconds = 0.4;
 };
+
+enum class RuleSet {
+    Classic,
+    Feast,
+};
+
+// Neutral defaults; every field is clamped whenever a card is applied.
+struct TankModifiers {
+    float moveSpeedMult = 1.0f;   // 0.6..1.8
+    float turnSpeedMult = 1.0f;   // 0.6..1.8
+    float bulletSpeedMult = 1.0f; // 0.7..1.8
+    float cooldownMult = 1.0f;    // 0.45..1.5
+    int bonusMaxBounces = 0;      // 0..5
+    int bonusMaxBullets = 0;      // 0..5
+    int bonusMaxHp = 0;           // 0..4
+    bool doubleShot = false;
+};
+
+enum class CardId {
+    SwiftTreads,
+    HighVelocity,
+    RapidFire,
+    ExtraBounce,
+    ExpandedMag,
+    TwinBarrel,
+    WineFrenzy,
+    AbyssArmor,
+};
+
+inline bool isCursedCard(CardId card)
+{
+    return card == CardId::WineFrenzy || card == CardId::AbyssArmor;
+}
+
+inline void applyCard(CardId card, TankModifiers &mod, int &sanity)
+{
+    switch (card) {
+    case CardId::SwiftTreads:
+        mod.moveSpeedMult *= 1.20f;
+        mod.turnSpeedMult *= 1.20f;
+        break;
+    case CardId::HighVelocity:
+        mod.bulletSpeedMult *= 1.25f;
+        break;
+    case CardId::RapidFire:
+        mod.cooldownMult *= 0.78f;
+        break;
+    case CardId::ExtraBounce:
+        mod.bonusMaxBounces += 2;
+        break;
+    case CardId::ExpandedMag:
+        mod.bonusMaxBullets += 2;
+        break;
+    case CardId::TwinBarrel:
+        mod.doubleShot = true;
+        mod.cooldownMult *= 1.15f;
+        break;
+    case CardId::WineFrenzy:
+        mod.cooldownMult *= 0.72f;
+        mod.bulletSpeedMult *= 1.15f;
+        sanity -= 22;
+        break;
+    case CardId::AbyssArmor:
+        mod.bonusMaxHp += 1;
+        mod.bonusMaxBounces += 1;
+        sanity -= 20;
+        break;
+    }
+
+    mod.moveSpeedMult = std::clamp(mod.moveSpeedMult, 0.6f, 1.8f);
+    mod.turnSpeedMult = std::clamp(mod.turnSpeedMult, 0.6f, 1.8f);
+    mod.bulletSpeedMult = std::clamp(mod.bulletSpeedMult, 0.7f, 1.8f);
+    mod.cooldownMult = std::clamp(mod.cooldownMult, 0.45f, 1.5f);
+    mod.bonusMaxBounces = std::clamp(mod.bonusMaxBounces, 0, 5);
+    mod.bonusMaxBullets = std::clamp(mod.bonusMaxBullets, 0, 5);
+    mod.bonusMaxHp = std::clamp(mod.bonusMaxHp, 0, 4);
+    sanity = std::clamp(sanity, 0, 100);
+}
 
 } // namespace tank::core
