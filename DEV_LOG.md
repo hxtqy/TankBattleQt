@@ -196,3 +196,37 @@ Runtime smoke check:
 
 - Phase 2A changes are uncommitted pending review; `origin` push still requires GitHub credentials.
 - `BotController` is not yet wired into `GameWorld` or the UI (future phase).
+
+## Phase 2B — VsBot Mode Wiring + Sanity Checks
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `9339f29` — "Phase 2A: add pure C++ A* BotController" (local only).
+- **Status:** Builds, tests pass, deploys, and smoke-launches.
+- **Scope:** VsBot wiring and minimal HUD toggle only; no menus, Settings dialog, LLM/QtNetwork, or art polish.
+
+### Sanity checks
+
+- **Check A (bullet hit vs tank disappearing):** default `tankMaxHp` is `DefaultTankMaxHp = 100`; bullet hits call `damageTank(tank, 1)`, which decrements `hp` and sets `hp = 0`, `alive = false` when `hp <= 0`; `GameCanvas::drawTank()` returns early when `!tank.alive`. No bug found; no fix needed.
+- **Check B (`moveX`/`moveY` signs):** `Tank::applyMovement` treats `moveX < 0` as left/decrease angle, `moveX > 0` as right/increase angle (Y-down), `moveY > 0` as forward along `(cos, sin)`, `moveY < 0` as reverse. `BotController` and `GameCanvas` key mappings both match this convention (Up/W forward, Down/S reverse, Left/A left, Right/D right). No sign mismatch; no fix needed.
+
+### Files
+
+- `src/core/GameState.h` — added `GameMode { Local2P, VsBot }`.
+- `src/core/GameWorld.h` / `GameWorld.cpp` — added `mode_` (default `VsBot`), `bot_`, `setMode()`, `mode()`; `VsBot` steps P2 via `bot_.computeInput(...)`; `bot_.reset()` on round/match reset; reset tests pinned to `Local2P`.
+- `src/render/GameCanvas.cpp` — F1 selects `VsBot`, F2 selects `Local2P`; HUD shows current mode + F1/F2 hint and labels P2 as `P2 BOT` in VsBot mode.
+- `src/ui/MainWindow.cpp` — title `"Tank Battle - Qt C++ (Phase 2B VsBot/2P)"`.
+- `tests/core_tests.cpp` — added VsBot autonomous P2 drive test (120 ticks, zero human P2 input, finite coordinates) and tank-death `alive == false` test; pinned earlier GameWorld tests to `Local2P`.
+- `DEV_LOG.md` — this entry.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` with MinGW/Qt6 `bin` on `PATH` → exit `0`, no warnings.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Deploy: `windeployqt6.exe --release "build\TankBattleQt.exe"` → exit `0`.
+- Launch smoke: alive/responding after 3 s, title `"Tank Battle - Qt C++ (Phase 2B VsBot/2P)"`, closed via main window → exit `0`.
+- Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
+
+### Known gaps
+
+- Phase 2B changes are uncommitted/unpushed pending review.
+- F1/F2 mode switching and VsBot gameplay were verified by build/tests and a launch smoke only, not interactively played.

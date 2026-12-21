@@ -142,6 +142,7 @@ void testSelfDamageGraceAndBouncedOwnerHit()
     GameConfig worldCfg = oneCellConfig();
     worldCfg.tankMaxHp = 2;
     world.config() = worldCfg;
+    world.setMode(GameMode::Local2P);
     world.resetRound(42);
 
     Tank &p1 = world.tank(PlayerId::Player1);
@@ -217,6 +218,7 @@ void testWorldBulletExpiryReleasesActiveBullets()
 {
     GameWorld world;
     world.config() = oneCellConfig();
+    world.setMode(GameMode::Local2P);
     world.resetRound(7);
 
     Tank &p1 = world.tank(PlayerId::Player1);
@@ -251,6 +253,7 @@ void testWorldTankMaxHpAndSecondHit()
     GameConfig cfg = oneCellConfig();
     cfg.tankMaxHp = 2;
     world.config() = cfg;
+    world.setMode(GameMode::Local2P);
     world.resetRound(11);
 
     Tank &p1 = world.tank(PlayerId::Player1);
@@ -303,6 +306,7 @@ void testWorldSimultaneousKillIsDraw()
     GameConfig cfg = oneCellConfig();
     cfg.tankMaxHp = 1;
     world.config() = cfg;
+    world.setMode(GameMode::Local2P);
     world.resetRound(13);
 
     Tank &p1 = world.tank(PlayerId::Player1);
@@ -435,6 +439,79 @@ void testBotBlocksFireBehindWallOrOffTarget()
     assert(!offTarget.fire);
 }
 
+void testWorldVsBotDrivesP2()
+{
+    GameWorld world;
+    world.config() = oneCellConfig();
+    world.setMode(GameMode::VsBot);
+    assert(world.mode() == GameMode::VsBot);
+    world.resetRound(21);
+
+    Tank &p1 = world.tank(PlayerId::Player1);
+    Tank &p2 = world.tank(PlayerId::Player2);
+    p1.pos = {100.0, 240.0};
+    p2.pos = {240.0, 240.0};
+    p2.angle = 3.14159265358979323846;
+
+    const Vec2 initialP2Pos = p2.pos;
+    const double initialP2Angle = p2.angle;
+    const PlayerInput p1Input;
+    const PlayerInput p2Input; // zero human P2 input
+
+    for (int tick = 0; tick < 120; ++tick) {
+        world.step(1.0 / 60.0, p1Input, p2Input);
+        assert(std::isfinite(p1.pos.x) && std::isfinite(p1.pos.y));
+        assert(std::isfinite(p2.pos.x) && std::isfinite(p2.pos.y));
+        assert(std::isfinite(p2.angle));
+    }
+
+    assert(length(p2.pos - initialP2Pos) > 0.01
+           || std::fabs(p2.angle - initialP2Angle) > 0.01);
+}
+
+void testTankDeathDropsAlive()
+{
+    GameWorld world;
+    GameConfig cfg = oneCellConfig();
+    cfg.tankMaxHp = 2;
+    world.config() = cfg;
+    world.setMode(GameMode::Local2P);
+    world.resetRound(17);
+
+    Tank &p1 = world.tank(PlayerId::Player1);
+    Tank &p2 = world.tank(PlayerId::Player2);
+    assert(p1.maxHp == cfg.tankMaxHp);
+    assert(p2.maxHp == cfg.tankMaxHp);
+
+    p1.pos = {100.0, 100.0};
+    p1.angle = 0.0;
+    p2.pos = {300.0, 100.0};
+    p2.angle = 0.0;
+
+    PlayerInput fire;
+    fire.fire = true;
+    const PlayerInput idle;
+    world.step(0.05, fire, idle);
+    fire.fire = false;
+
+    int guard = 0;
+    while (p2.hp == cfg.tankMaxHp && guard++ < 200) {
+        world.step(0.05, fire, idle);
+    }
+    assert(p2.alive);
+    assert(p2.hp == 1);
+
+    fire.fire = true;
+    world.step(0.05, fire, idle);
+    fire.fire = false;
+    guard = 0;
+    while (p2.alive && guard++ < 200) {
+        world.step(0.05, fire, idle);
+    }
+    assert(!p2.alive);
+    assert(p2.hp == 0);
+}
+
 } // namespace
 
 int main()
@@ -451,6 +528,8 @@ int main()
     testBotPathAcrossMazeSeeds();
     testBotAimsMovesAndFiresWhenAligned();
     testBotBlocksFireBehindWallOrOffTarget();
+    testWorldVsBotDrivesP2();
+    testTankDeathDropsAlive();
 
     std::cout << "TankCoreTests: all tests passed\n";
     return 0;

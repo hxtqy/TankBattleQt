@@ -90,6 +90,22 @@ void GameCanvas::keyPressEvent(QKeyEvent *event)
         return;
     }
 
+    if (event->key() == Qt::Key_F1) {
+        world_.setMode(core::GameMode::VsBot);
+        accumulatorSeconds_ = 0.0;
+        update();
+        event->accept();
+        return;
+    }
+
+    if (event->key() == Qt::Key_F2) {
+        world_.setMode(core::GameMode::Local2P);
+        accumulatorSeconds_ = 0.0;
+        update();
+        event->accept();
+        return;
+    }
+
     if (event->key() == Qt::Key_Escape) {
         world_.togglePause();
         accumulatorSeconds_ = 0.0;
@@ -374,6 +390,8 @@ void GameCanvas::drawHud(QPainter &painter) const
     const core::Tank &p1 = world_.tank(core::PlayerId::Player1);
     const core::Tank &p2 = world_.tank(core::PlayerId::Player2);
     const int maxActive = world_.config().maxActiveBullets;
+    const bool vsBot = world_.mode() == core::GameMode::VsBot;
+    const QString p2Label = vsBot ? QStringLiteral("P2 BOT") : QStringLiteral("P2");
 
     QFont statsFont(QStringLiteral("Consolas"));
     statsFont.setPixelSize(12);
@@ -398,14 +416,16 @@ void GameCanvas::drawHud(QPainter &painter) const
                          .arg(world_.scores()[0]));
 
     painter.setPen(kP2Body);
+    const QString p2Text =
+        p2Label
+        + QStringLiteral("  HP %1/%2  AMMO %3/%4  SCORE %5")
+              .arg(p2.hp)
+              .arg(p2.maxHp)
+              .arg(p2.activeBullets)
+              .arg(maxActive)
+              .arg(world_.scores()[1]);
     painter.drawText(QRectF(gap + columnWidth, statsTop, columnWidth, statsHeight),
-                     Qt::AlignLeft | Qt::AlignVCenter,
-                     QStringLiteral("P2  HP %1/%2  AMMO %3/%4  SCORE %5")
-                         .arg(p2.hp)
-                         .arg(p2.maxHp)
-                         .arg(p2.activeBullets)
-                         .arg(maxActive)
-                         .arg(world_.scores()[1]));
+                     Qt::AlignLeft | Qt::AlignVCenter, p2Text);
 
     painter.setPen(kTextMuted);
     painter.drawText(
@@ -418,12 +438,14 @@ void GameCanvas::drawHud(QPainter &painter) const
     hintFont.setPixelSize(11);
     painter.setFont(hintFont);
     painter.setPen(kTextMuted);
+    const QString modeLabel = vsBot ? QStringLiteral("VsBot") : QStringLiteral("Local2P");
     painter.drawText(
         QRectF(gap, 26.0, static_cast<double>(width()) - 2.0 * gap, 18.0),
         Qt::AlignLeft | Qt::AlignVCenter,
-        QStringLiteral("P1: Up/Down move, Left/Right rotate, LMB/M fire   |   "
-                       "P2: W/S move, A/D rotate, Q fire   |   Esc pause   |   "
-                       "R reset   |   Enter/Space next round"));
+        QStringLiteral("Mode: %1 (F1/F2 switch)   |   P1: Up/Down move, Left/Right rotate, "
+                       "LMB/M fire   |   P2: W/S move, A/D rotate, Q fire   |   Esc pause   |   "
+                       "R reset   |   Enter/Space next round")
+            .arg(modeLabel));
 }
 
 void GameCanvas::drawOverlay(QPainter &painter) const

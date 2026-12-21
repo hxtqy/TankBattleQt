@@ -28,7 +28,15 @@ void GameWorld::resetMatch()
     paused_ = false;
     nextSeed_ = kInitialSeed;
     roundStarted_ = false;
+    bot_.reset();
     resetRound();
+}
+
+void GameWorld::setMode(GameMode mode)
+{
+    mode_ = mode;
+    bot_.reset();
+    resetMatch();
 }
 
 void GameWorld::resetRound(std::optional<std::uint32_t> seed)
@@ -57,6 +65,7 @@ void GameWorld::resetRound(std::optional<std::uint32_t> seed)
 
     bullets_.clear();
     explosions_.clear();
+    bot_.reset();
     roundEndTimerSec_ = 0.0;
     roundOutcome_ = RoundOutcome::None;
     roundStarted_ = true;
@@ -102,11 +111,16 @@ void GameWorld::step(double dt, const PlayerInput &p1, const PlayerInput &p2)
     Tank &t1 = tanks_[0];
     Tank &t2 = tanks_[1];
 
+    PlayerInput p2Effective = p2;
+    if (mode_ == GameMode::VsBot && t2.alive) {
+        p2Effective = bot_.computeInput(static_cast<float>(dt), t2, t1, maze_, config_);
+    }
+
     if (t1.alive) {
         t1.applyMovement(static_cast<float>(dt), p1, config_, maze_.walls());
     }
     if (t2.alive) {
-        t2.applyMovement(static_cast<float>(dt), p2, config_, maze_.walls());
+        t2.applyMovement(static_cast<float>(dt), p2Effective, config_, maze_.walls());
     }
 
     if (t1.alive && t2.alive) {
@@ -115,7 +129,7 @@ void GameWorld::step(double dt, const PlayerInput &p1, const PlayerInput &p2)
     }
 
     tryFire(t1, p1);
-    tryFire(t2, p2);
+    tryFire(t2, p2Effective);
 
     updateBullets(dt);
     updateRoundEnd(dt);

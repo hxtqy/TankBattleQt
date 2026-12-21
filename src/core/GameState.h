@@ -11,6 +11,11 @@ enum class GameScreen {
     GameOver,
 };
 
+enum class GameMode {
+    Local2P,
+    VsBot,
+};
+
 struct InputState {
     bool up = false;
     bool down = false;

@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 
+#include "core/BotController.h"
 #include "core/Bullet.h"
 #include "core/GameConfig.h"
 #include "core/GameState.h"
@@ -22,6 +23,8 @@ public:
 
     void resetRound(std::optional<std::uint32_t> seed = std::nullopt);
     void resetMatch();
+    void setMode(GameMode mode);
+    GameMode mode() const { return mode_; }
     void togglePause();
     void step(double dt, const PlayerInput &p1, const PlayerInput &p2);
 
@@ -49,6 +52,8 @@ private:
     void lockRoundOutcome();
 
     GameConfig config_;
+    GameMode mode_ = GameMode::VsBot;
+    BotController bot_;
     Maze maze_;
     std::array<Tank, 2> tanks_;
     std::vector<Bullet> bullets_;
