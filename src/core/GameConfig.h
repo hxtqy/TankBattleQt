@@ -77,4 +77,29 @@ inline constexpr int BulletMaxBounces = 10;
 inline constexpr double BulletSelfGraceSeconds = 0.12;
 inline constexpr int BulletMaxActive = 5;
 
+// Runtime simulation configuration. Defaults mirror the constants above so
+// existing code and tests can use the same values while allowing overrides.
+struct GameConfig {
+    int mazeCols = MazeCols;
+    int mazeRows = MazeRows;
+    double mazeCellSize = MazeCellSize;
+    double mazeWallThickness = MazeWallThickness;
+    double mazeLoopRatio = MazeLoopRatio;
+
+    double tankRadius = TankRadius;
+    double tankBarrelLength = TankBarrelLength;
+    double tankSpeed = TankSpeed;
+    double tankTurnRate = TankTurnRate;
+    int tankMaxHp = DefaultTankMaxHp;
+
+    double bulletRadius = BulletRadius;
+    double bulletSpeed = BulletSpeed;
+    double bulletLifetimeSec = BulletLifetimeSeconds;
+    int bulletMaxBounces = BulletMaxBounces;
+    double bulletSelfGraceSec = BulletSelfGraceSeconds;
+
+    double fireCooldownSec = static_cast<double>(DefaultFireCooldownMs) / 1000.0;
+    int maxActiveBullets = BulletMaxActive;
+};
+
 } // namespace tank::core

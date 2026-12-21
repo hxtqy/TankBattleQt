@@ -32,6 +32,8 @@ add_library(TankCore STATIC
     src/core/Tank.h
     src/core/Bullet.cpp
     src/core/Bullet.h
+    src/core/GameWorld.cpp
+    src/core/GameWorld.h
 )
 target_include_directories(TankCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_features(TankCore PUBLIC cxx_std_17)
@@ -58,3 +60,9 @@ endif()
 if(WIN32)
     set_target_properties(TankBattleQt PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
+
+# Headless pure-C++17 core tests; deliberately links no Qt modules.
+add_executable(TankCoreTests
+    tests/core_tests.cpp
+)
+target_link_libraries(TankCoreTests PRIVATE TankCore)

@@ -28,13 +28,12 @@ bool pointBlocked(const Vec2 &p, double radius, const std::vector<WallRect> &wal
 Vec2 Bullet::computeMuzzleSpawn(const Tank &tank, const GameConfig &cfg,
                                 const std::vector<WallRect> &walls)
 {
-    (void)cfg;
-
     const Vec2 direction{std::cos(tank.angle), std::sin(tank.angle)};
-    const double bulletRadius = BulletRadius;
+    const double bulletRadius = cfg.bulletRadius;
+    const double barrelLength = cfg.tankBarrelLength;
     const double maxStep = std::max(1e-6, bulletRadius * 0.5);
-    const int steps = std::max(1, static_cast<int>(std::ceil(TankBarrelLength / maxStep)));
-    const double stepLength = TankBarrelLength / static_cast<double>(steps);
+    const int steps = std::max(1, static_cast<int>(std::ceil(barrelLength / maxStep)));
+    const double stepLength = barrelLength / static_cast<double>(steps);
 
     Vec2 lastClear = tank.pos;
     for (int i = 1; i <= steps; ++i) {
@@ -49,11 +48,9 @@ Vec2 Bullet::computeMuzzleSpawn(const Tank &tank, const GameConfig &cfg,
 
 void Bullet::step(float dt, const GameConfig &cfg, const std::vector<WallRect> &walls)
 {
-    (void)cfg;
-
     const double stepTime = dt > 0.0f ? static_cast<double>(dt) : 0.0;
     age += stepTime;
-    if (age >= BulletLifetimeSeconds) {
+    if (age >= cfg.bulletLifetimeSec) {
         alive = false;
         return;
     }
@@ -90,7 +87,7 @@ void Bullet::step(float dt, const GameConfig &cfg, const std::vector<WallRect> &
 
         if (bounced) {
             ++bounces;
-            if (bounces > BulletMaxBounces) {
+            if (bounces > cfg.bulletMaxBounces) {
                 alive = false;
             }
         }
@@ -99,17 +96,15 @@ void Bullet::step(float dt, const GameConfig &cfg, const std::vector<WallRect> &
 
 bool Bullet::canHitTank(const Tank &tank, const GameConfig &cfg) const
 {
-    (void)cfg;
-
     if (!alive || !tank.alive) {
         return false;
     }
-    if (tank.id == ownerId && age < BulletSelfGraceSeconds) {
+    if (tank.id == ownerId && age < cfg.bulletSelfGraceSec) {
         return false;
     }
 
     const Vec2 delta = tank.pos - pos;
-    const double sum = radius + TankRadius;
+    const double sum = radius + cfg.tankRadius;
     return lengthSquared(delta) <= sum * sum;
 }
 

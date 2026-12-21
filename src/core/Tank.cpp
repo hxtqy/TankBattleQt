@@ -63,8 +63,6 @@ void resolveAgainstWalls(Vec2 &pos, double radius, const std::vector<WallRect> &
 void Tank::applyMovement(float dt, const PlayerInput &input, const GameConfig &cfg,
                          const std::vector<WallRect> &walls)
 {
-    (void)cfg;
-
     const double step = dt > 0.0f ? static_cast<double>(dt) : 0.0;
     fireCooldownSec = std::max(0.0, fireCooldownSec - step);
     if (step <= 0.0) {
@@ -75,17 +73,17 @@ void Tank::applyMovement(float dt, const PlayerInput &input, const GameConfig &c
     const double driveInput = std::clamp(static_cast<double>(input.moveY), -1.0, 1.0);
 
     // Y-down coordinates: increasing the angle turns clockwise (right).
-    angle += turnInput * TankTurnRate * step;
+    angle += turnInput * cfg.tankTurnRate * step;
 
     const Vec2 forward{std::cos(angle), std::sin(angle)};
-    pos += forward * (TankSpeed * driveInput * step);
+    pos += forward * (cfg.tankSpeed * driveInput * step);
 
-    resolveAgainstWalls(pos, TankRadius, walls);
+    resolveAgainstWalls(pos, cfg.tankRadius, walls);
 }
 
 void Tank::resolveTankOverlap(Tank &a, Tank &b, float radius, const std::vector<WallRect> &walls)
 {
-    const double r = radius > 0.0f ? static_cast<double>(radius) : TankRadius;
+    const double r = radius > 0.0f ? static_cast<double>(radius) : GameConfig{}.tankRadius;
     const Vec2 delta = b.pos - a.pos;
     const double dist = length(delta);
     const double minDist = 2.0 * r;

@@ -8,11 +8,6 @@
 
 namespace tank::core {
 
-// Tag type for the simulation constants declared in core/GameConfig.h. The
-// physics entry points accept it explicitly as a stable config seam; numeric
-// values still come from the inline constants in GameConfig.h.
-struct GameConfig {};
-
 struct Tank {
     int id = 0;
     Vec2 pos;

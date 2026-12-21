@@ -117,3 +117,31 @@ Runtime smoke check:
 
 - No unit-test target yet; maze checks were ad-hoc only.
 - Maze geometry not yet rendered or collision-tested against tanks/bullets.
+
+## Phase 1B — Tank/Bullet Physics, GameWorld & Headless Core Tests (Pure C++17)
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Status:** Core library, game executable, and headless tests build; `TankCoreTests` passes (exit `0`).
+- **Scope:** Core physics/world only; no `GameCanvas`, `MainWindow`, or UI changes.
+
+### Files
+
+- `src/core/Tank.h` / `Tank.cpp` — circle-vs-AABB 3-pass sliding collision, tank overlap push-out, config-driven movement/cooldown.
+- `src/core/Bullet.h` / `Bullet.cpp` — micro-substep ricochet, muzzle spawn clearance, self-grace hit test, config-driven lifetime/bounces/radius.
+- `src/core/GameConfig.h` — kept all Phase 0/1A constants; promoted `GameConfig` to a real struct with defaults.
+- `src/core/GameWorld.h` / `GameWorld.cpp` — owns config, `Maze`, two `Tank`s, bullets, explosions, scores, round state; fire cooldown/max-active enforcement, owner active-bullet accounting, 0.35 s round-end delay, Draw on both dead.
+- `tests/core_tests.cpp` — assert-based tests for maze connectivity/spawns, fast-step ricochet, speed/axis reflection, self-damage grace, muzzle-wall clearance, tank collision, and `GameWorld` expiry/HP/Draw behavior.
+- `CMakeLists.txt` — added `GameWorld.cpp` to `TankCore`; added `TankCoreTests` linked only to `TankCore` (no Qt).
+- **1B-1 commit:** `30baf75` — "Phase 1B-1: add Tank and Bullet physics" (local only, not pushed).
+
+### Verification
+
+- Configure/build: prepended `D:\Qt\Tools\mingw1310_64\bin` to `PATH`; `cmake --build build` reconfigured with Qt 6.10.0.
+- Parallel build hit `cc1plus.exe: out of memory allocating 65536 bytes` on `MainWindow.cpp`/`GameCanvas.cpp`; retried `cmake --build build --parallel 1` → exit `0` (no warnings).
+- `build\TankCoreTests.exe` → exit `0`, output `TankCoreTests: all tests passed`.
+- `src/core/` and `tests/core_tests.cpp` contain zero `#include <Q...>`.
+
+### Known gaps
+
+- Phase 1B-2 changes are uncommitted pending review.
+- `GameCanvas` does not yet render `GameWorld` state; gameplay input mapping to `PlayerInput.moveX/moveY` is not wired.
