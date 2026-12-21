@@ -91,3 +91,29 @@ Runtime smoke check:
 1. User manually checks launch, keyboard rotation, mouse LMB tracking/focus, P1/P2 HUD pills, and Esc pause/resume.
 2. User reviews `git status`, then stages/commits/pushes explicitly (including `.dsh/` and `AGENTS.md`).
 3. Phase 1 starts only with the scoped core battle features; no Phase 2/3 features before their phase.
+
+## Phase 1A — Core Types + Random Maze (Pure C++17)
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Status:** `TankCore` static library builds and links into `TankBattleQt`; exit code `0`.
+- **Scope:** `src/core/` types and maze only. No tank/bullet/movement, no `GameWorld`, no tests, no `GameCanvas` changes beyond keeping Phase 0 types compiling.
+
+### Files
+
+- `src/core/Vec2.h` — `Vec2` (`x, y`, arithmetic/dot/length/normalized) and `WallRect` (`x, y, w, h`).
+- `src/core/GameConfig.h` — Phase 0 fields kept; added maze (`11x7`, cell `96`, wall `8`, loop ratio `0.2`), tank (`r=16`, barrel `24`, speed `160 px/s`, turn `3.2 rad/s`), bullet (`r=4`, speed `320 px/s`, life `8 s`, bounces `10`, self grace `0.12 s`, max active `5`).
+- `src/core/GameState.h` — Phase 0 `InputState`/`FrameInput` kept; added `PlayerId`, `RoundOutcome`, `PlayerInput`, `ExplosionEffect`.
+- `src/core/Maze.h` / `Maze.cpp` — seeded `std::mt19937` randomized DFS, ~20% interior-wall removal, four outer border walls, `walls()`, BFS `isFullyConnected()`, deterministic `pickSpawnPair(seed)` at cell centers with Manhattan distance >= 4 cells.
+- `CMakeLists.txt` — `TankCore` STATIC library (`Maze.cpp`, no Qt link) linked into `TankBattleQt`.
+
+### Verification
+
+- Configure and build used the same verified Phase 0 commands; configure exit `0`, Ninja 9 steps, build exit `0`.
+- Ad-hoc throwaway check (compiled directly with g++ in ignored `build/`, then deleted; not added to the repo): 300 seeds all fully connected and deterministic, default maze 37 wall rects, spawn pairs at cell centers with Manhattan distance >= 4 cells; edge cases 2x1 and loopRatio 1.0 passed. Exit `0`.
+- `grep` of `src/core/` found no Qt includes.
+- `git status`: Phase 0 commit `f1969bd` present and tree was clean before this work; Phase 1A changes left uncommitted.
+
+### Known gaps
+
+- No unit-test target yet; maze checks were ad-hoc only.
+- Maze geometry not yet rendered or collision-tested against tanks/bullets.

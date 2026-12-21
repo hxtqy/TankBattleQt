@@ -56,4 +56,25 @@ inline constexpr PlayerBindings DefaultP2Bindings{
     GameKey::None,
 };
 
+// Maze
+inline constexpr int MazeCols = 11;
+inline constexpr int MazeRows = 7;
+inline constexpr double MazeCellSize = 96.0;
+inline constexpr double MazeWallThickness = 8.0;
+inline constexpr double MazeLoopRatio = 0.2;
+
+// Tank
+inline constexpr double TankRadius = 16.0;
+inline constexpr double TankBarrelLength = 24.0;
+inline constexpr double TankSpeed = 160.0;       // pixels per second
+inline constexpr double TankTurnRate = 3.2;      // radians per second
+
+// Bullet
+inline constexpr double BulletRadius = 4.0;
+inline constexpr double BulletSpeed = 320.0;             // pixels per second
+inline constexpr double BulletLifetimeSeconds = 8.0;
+inline constexpr int BulletMaxBounces = 10;
+inline constexpr double BulletSelfGraceSeconds = 0.12;
+inline constexpr int BulletMaxActive = 5;
+
 } // namespace tank::core

@@ -24,6 +24,14 @@ endif()
 # Optional in a later phase:
 # find_package(Qt6 COMPONENTS Network QUIET)
 
+# Pure C++17 simulation core: no Qt headers or Qt links.
+add_library(TankCore STATIC
+    src/core/Maze.cpp
+    src/core/Maze.h
+)
+target_include_directories(TankCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_features(TankCore PUBLIC cxx_std_17)
+
 add_executable(TankBattleQt
     src/main.cpp
     src/ui/MainWindow.cpp
@@ -35,7 +43,7 @@ add_executable(TankBattleQt
 )
 
 target_include_directories(TankBattleQt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_link_libraries(TankBattleQt PRIVATE ${TANK_QT_WIDGETS})
+target_link_libraries(TankBattleQt PRIVATE TankCore ${TANK_QT_WIDGETS})
 
 if(MSVC)
     target_compile_options(TankBattleQt PRIVATE /utf-8)
