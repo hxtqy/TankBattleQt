@@ -34,6 +34,11 @@ public:
 
     const std::vector<WallRect> &walls() const { return walls_; }
 
+    // Grid helpers for pathfinding/controllers.
+    Vec2 cellCenter(int cell) const;
+    int posToCell(const Vec2 &pos) const;
+    bool canMoveBetween(int fromCell, int toCell) const;
+
     // True when every cell is reachable from every other cell through open
     // passages (BFS over the cell grid).
     bool isFullyConnected() const;

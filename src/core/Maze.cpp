@@ -151,6 +151,59 @@ void Maze::generate()
     }
 }
 
+Vec2 Maze::cellCenter(int cell) const
+{
+    const int cellCount = cols_ * rows_;
+    if (cellCount <= 0) {
+        return {};
+    }
+    cell = std::clamp(cell, 0, cellCount - 1);
+    const int col = cell % cols_;
+    const int row = cell / cols_;
+    return Vec2{(static_cast<double>(col) + 0.5) * cellSize_,
+                (static_cast<double>(row) + 0.5) * cellSize_};
+}
+
+int Maze::posToCell(const Vec2 &pos) const
+{
+    const int col = std::clamp(
+        static_cast<int>(std::floor(pos.x / cellSize_)), 0, cols_ - 1);
+    const int row = std::clamp(
+        static_cast<int>(std::floor(pos.y / cellSize_)), 0, rows_ - 1);
+    return row * cols_ + col;
+}
+
+bool Maze::canMoveBetween(int fromCell, int toCell) const
+{
+    const int cellCount = cols_ * rows_;
+    if (fromCell < 0 || fromCell >= cellCount || toCell < 0 || toCell >= cellCount) {
+        return false;
+    }
+    if (fromCell == toCell) {
+        return true;
+    }
+
+    const int fromCol = fromCell % cols_;
+    const int fromRow = fromCell / cols_;
+    const int toCol = toCell % cols_;
+    const int toRow = toCell / cols_;
+    const std::uint8_t mask = cellWalls_[static_cast<std::size_t>(fromCell)];
+
+    if (toRow == fromRow && toCol == fromCol + 1) {
+        return (mask & kEast) == 0;
+    }
+    if (toRow == fromRow && toCol == fromCol - 1) {
+        return (mask & kWest) == 0;
+    }
+    if (toCol == fromCol && toRow == fromRow + 1) {
+        return (mask & kSouth) == 0;
+    }
+    if (toCol == fromCol && toRow == fromRow - 1) {
+        return (mask & kNorth) == 0;
+    }
+    return false;
+}
+
 bool Maze::isFullyConnected() const
 {
     const int cellCount = cols_ * rows_;

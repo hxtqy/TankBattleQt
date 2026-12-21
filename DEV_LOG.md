@@ -170,3 +170,29 @@ Runtime smoke check:
 
 - Phase 1C changes are uncommitted pending review.
 - Manual gameplay checklist (movement, rotation, firing, pause, reset, round overlay) has not been interactively played beyond the launch smoke test.
+
+## Phase 2A — Pure C++ A* & BotController
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `b48c64a` — "Phase 1C: wire GameCanvas to GameWorld" (local commit). Push to `origin main` failed: `fatal: could not read Username for 'https://github.com': terminal prompts disabled`; remote head remained `fe015e03bdf3d84aa0c18b1cea48b81250b0d276`.
+- **Status:** `TankCore`, `TankBattleQt`, and `TankCoreTests` build; tests pass.
+- **Scope:** Core bot/pathfinding only; `GameWorld`, `GameCanvas`, `MainWindow`, and UI untouched.
+
+### Files
+
+- `src/core/BotController.h` / `BotController.cpp` — 4-neighbor Manhattan A* (`findPath`), 0.25 s/cell-change replanning, waypoint following with angle deadband, unstuck reverse+turn fallback, LOS and muzzle-safe firing check, `reset()`; maps turn/forward intent onto existing `PlayerInput.moveX`/`moveY`.
+- `src/core/Maze.h` / `Maze.cpp` — added minimal const helpers `cellCenter`, `posToCell`, `canMoveBetween`; generation unchanged.
+- `tests/core_tests.cpp` — added A* path validity across 10 seeds, aligned bot aim/move/fire, and wall-blocked/off-target fire suppression tests.
+- `CMakeLists.txt` — added `BotController` sources to `TankCore`.
+- `DEV_LOG.md` — this entry.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` with MinGW/Qt6 `bin` on `PATH` → exit `0`, no warnings.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
+
+### Known gaps
+
+- Phase 2A changes are uncommitted pending review; `origin` push still requires GitHub credentials.
+- `BotController` is not yet wired into `GameWorld` or the UI (future phase).

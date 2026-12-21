@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/Bullet.h"
+#include "core/BotController.h"
 #include "core/GameConfig.h"
 #include "core/GameWorld.h"
 #include "core/Maze.h"
@@ -336,6 +337,104 @@ void testWorldSimultaneousKillIsDraw()
     assert(world.scores()[1] == 0);
 }
 
+void testBotPathAcrossMazeSeeds()
+{
+    for (std::uint32_t seed = 1; seed <= 10; ++seed) {
+        Maze maze(seed);
+        const auto spawns = maze.pickSpawnPair(seed);
+        const std::vector<Vec2> path =
+            BotController::findPath(maze, spawns.first, spawns.second);
+
+        assert(!path.empty());
+        assert(maze.posToCell(path.front()) == maze.posToCell(spawns.first));
+        assert(maze.posToCell(path.back()) == maze.posToCell(spawns.second));
+
+        for (std::size_t i = 1; i < path.size(); ++i) {
+            const int from = maze.posToCell(path[i - 1]);
+            const int to = maze.posToCell(path[i]);
+            const int fromCol = from % maze.cols();
+            const int fromRow = from / maze.cols();
+            const int toCol = to % maze.cols();
+            const int toRow = to / maze.cols();
+            const int manhattan =
+                std::abs(fromCol - toCol) + std::abs(fromRow - toRow);
+            assert(manhattan == 1);
+            assert(maze.canMoveBetween(from, to));
+        }
+    }
+}
+
+void testBotAimsMovesAndFiresWhenAligned()
+{
+    const GameConfig cfg;
+    const Maze maze(1, 1, 1, 480.0, 8.0, 0.2);
+
+    Tank self;
+    self.pos = {100.0, 240.0};
+    self.angle = 0.5;
+    Tank target;
+    target.pos = {240.0, 240.0};
+
+    BotController turningBot;
+    const PlayerInput turning = turningBot.computeInput(
+        1.0f / 60.0f, self, target, maze, cfg);
+    assert(turning.moveX < 0.0);
+    assert(turning.moveY > 0.0);
+    assert(!turning.fire);
+
+    self.angle = 0.0;
+    BotController alignedBot;
+    const PlayerInput aligned = alignedBot.computeInput(
+        1.0f / 60.0f, self, target, maze, cfg);
+    assert(std::fabs(aligned.moveX) < 1e-6);
+    assert(aligned.moveY > 0.0);
+    assert(aligned.fire);
+}
+
+void testBotBlocksFireBehindWallOrOffTarget()
+{
+    const GameConfig cfg;
+
+    Maze wallMaze(1, 3, 3, 96.0, 8.0, 0.0);
+    Vec2 selfPos;
+    Vec2 targetPos;
+    bool foundWall = false;
+    for (std::uint32_t seed = 1; seed <= 200 && !foundWall; ++seed) {
+        Maze candidate(seed, 3, 3, 96.0, 8.0, 0.0);
+        for (int cell = 0; cell < 9 && !foundWall; ++cell) {
+            const int col = cell % 3;
+            if (col + 1 < 3 && !candidate.canMoveBetween(cell, cell + 1)) {
+                wallMaze = candidate;
+                selfPos = candidate.cellCenter(cell);
+                targetPos = candidate.cellCenter(cell + 1);
+                foundWall = true;
+            }
+        }
+    }
+    assert(foundWall);
+
+    Tank self;
+    self.pos = selfPos;
+    self.angle = 0.0;
+    Tank target;
+    target.pos = targetPos;
+
+    BotController blockedBot;
+    const PlayerInput blocked = blockedBot.computeInput(
+        1.0f / 60.0f, self, target, wallMaze, cfg);
+    assert(!blocked.fire);
+
+    const Maze openMaze(1, 1, 1, 480.0, 8.0, 0.2);
+    self.pos = {100.0, 240.0};
+    self.angle = 3.14159265358979323846;
+    target.pos = {240.0, 240.0};
+
+    BotController offTargetBot;
+    const PlayerInput offTarget = offTargetBot.computeInput(
+        1.0f / 60.0f, self, target, openMaze, cfg);
+    assert(!offTarget.fire);
+}
+
 } // namespace
 
 int main()
@@ -349,6 +448,9 @@ int main()
     testWorldBulletExpiryReleasesActiveBullets();
     testWorldTankMaxHpAndSecondHit();
     testWorldSimultaneousKillIsDraw();
+    testBotPathAcrossMazeSeeds();
+    testBotAimsMovesAndFiresWhenAligned();
+    testBotBlocksFireBehindWallOrOffTarget();
 
     std::cout << "TankCoreTests: all tests passed\n";
     return 0;
