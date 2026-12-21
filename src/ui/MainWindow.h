@@ -6,6 +6,7 @@
 #include "ui/ControlSettings.h"
 
 class GameCanvas;
+class QEvent;
 class QStackedWidget;
 class QWidget;
 
@@ -15,6 +16,9 @@ class MainWindow final : public QMainWindow
 
 public:
     explicit MainWindow(QWidget *parent = nullptr);
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void showMenu();
@@ -26,4 +30,5 @@ private:
     QWidget *gamePage_ = nullptr;
     GameCanvas *canvas_ = nullptr;
     GameSettings settings_;
+    tank::core::GameMode lastMode_ = tank::core::GameMode::VsBot;
 };

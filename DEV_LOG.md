@@ -262,3 +262,31 @@ Runtime smoke check:
 
 - Phase 2C changes are uncommitted/unpushed pending review.
 - Menu buttons, Settings dialog edits, key rebinding, and default 1-hit gameplay were not interactively walked through beyond the launch smoke.
+
+## Phase 3A — Entry Screen (M + Mouse) & Visual Keycap Settings Dialog
+
+- **Date:** 2026-12-21 (America/Los_Angeles)
+- **Baseline commit:** `4e051d3` — "Phase 2C: fix default HP, add main menu and settings dialog" (already committed and pushed; no duplicate 2C commit created).
+- **Status:** Builds, tests pass, deploys, and smoke-launches on the menu page.
+- **Scope:** Menu M shortcut + visual keycap settings dialog only; `src/core/` untouched.
+
+### Files
+
+- `src/ui/MainWindow.h` / `MainWindow.cpp` — menu page gets `Qt::StrongFocus` + event filters on page and buttons; pressing `M` starts the last selected mode (default `VsBot`), with hint text `"鼠标点击模式进入，或按 M 键直接开始（默认人机）"`; mouse buttons unchanged.
+- `src/ui/SettingsDialog.h` / `SettingsDialog.cpp` — rebuilt as a `760x560` pure-`QPainter` beige/maroon keycap panel: inverted-T clusters for P1/P2, `开火` caps, LMB-fire checkbox, connector lines/dots, compact cooldown (`50..2000 ms`) and `击毁中弹数` (`1..10 发`), reset/OK/Cancel buttons. `KeyCapButton` supports click-to-listen, blue listening border, `无` for unbound keys, Esc-cancel, modifier ignore, cross-slot conflict reassignment, and a non-blocking orange `存在未绑定按键（无）` note; saving with unbound keys is allowed. Restore defaults resets keys/LMB/cooldown/HP.
+- `src/render/GameCanvas.cpp` — `playerInput()` now ignores unassigned (`0`) bound keys.
+- `DEV_LOG.md` — this entry.
+- `src/core/`, `tests/core_tests.cpp`, `CMakeLists.txt` — unchanged.
+
+### Verification
+
+- Build: `cmake --build build --parallel 1` with MinGW/Qt6 `bin` on `PATH` → exit `0`, no warnings.
+- Tests: `build\TankCoreTests.exe` → exit `0`, `TankCoreTests: all tests passed`.
+- Deploy: `windeployqt6.exe --release "build\TankBattleQt.exe"` → exit `0`.
+- Zero `#include <Q...>` in `src/core/` and `tests/core_tests.cpp`.
+- Launch smoke: alive/responding after 3 s, closed via main window → exit `0`.
+
+### Known gaps
+
+- Phase 3A changes are uncommitted/unpushed pending review.
+- Menu `M` shortcut, key rebinding/conflict handling, and the new visual dialog were verified by build/smoke only, not interactively clicked through.

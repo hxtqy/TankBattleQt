@@ -1,11 +1,14 @@
 #pragma once
 
 #include <QDialog>
+#include <QList>
 
 #include "ui/ControlSettings.h"
 
+class KeyCapButton;
 class QCheckBox;
-class QKeySequenceEdit;
+class QEvent;
+class QPaintEvent;
 class QSpinBox;
 
 class SettingsDialog final : public QDialog
@@ -17,23 +20,33 @@ public:
 
     GameSettings settings() const;
 
-private slots:
-    void onAccept();
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    QKeySequenceEdit *p1UpEdit_ = nullptr;
-    QKeySequenceEdit *p1DownEdit_ = nullptr;
-    QKeySequenceEdit *p1LeftEdit_ = nullptr;
-    QKeySequenceEdit *p1RightEdit_ = nullptr;
-    QKeySequenceEdit *p1FireEdit_ = nullptr;
+    KeyCapButton *makeKeyCap(int key, int x, int y);
+    QList<KeyCapButton *> keyCaps() const;
+    void startListening(KeyCapButton *button);
+    void stopListening();
+    void assignKey(KeyCapButton *button, int key);
+    void resetDefaults();
+    bool hasUnboundKeys() const;
 
-    QKeySequenceEdit *p2UpEdit_ = nullptr;
-    QKeySequenceEdit *p2DownEdit_ = nullptr;
-    QKeySequenceEdit *p2LeftEdit_ = nullptr;
-    QKeySequenceEdit *p2RightEdit_ = nullptr;
-    QKeySequenceEdit *p2FireEdit_ = nullptr;
+    KeyCapButton *p1Up_ = nullptr;
+    KeyCapButton *p1Left_ = nullptr;
+    KeyCapButton *p1Down_ = nullptr;
+    KeyCapButton *p1Right_ = nullptr;
+    KeyCapButton *p1Fire_ = nullptr;
+
+    KeyCapButton *p2Up_ = nullptr;
+    KeyCapButton *p2Left_ = nullptr;
+    KeyCapButton *p2Down_ = nullptr;
+    KeyCapButton *p2Right_ = nullptr;
+    KeyCapButton *p2Fire_ = nullptr;
 
     QCheckBox *p1LmbFireCheck_ = nullptr;
     QSpinBox *fireCooldownSpin_ = nullptr;
     QSpinBox *tankMaxHpSpin_ = nullptr;
+    KeyCapButton *activeKeyCap_ = nullptr;
 };

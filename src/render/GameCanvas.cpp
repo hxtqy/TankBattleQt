@@ -232,20 +232,24 @@ core::PlayerInput GameCanvas::playerInput(core::PlayerId player) const
     core::PlayerInput input;
     input.player = player;
 
+    auto isHeld = [this](int boundKey) {
+        return boundKey != 0 && heldKeys_.contains(boundKey);
+    };
+
     if (player == core::PlayerId::Player1) {
         // Tank::applyMovement: moveX steers, moveY is throttle.
-        input.moveX = (heldKeys_.contains(controls_.p1RotateRight) ? 1.0 : 0.0)
-                      - (heldKeys_.contains(controls_.p1RotateLeft) ? 1.0 : 0.0);
-        input.moveY = (heldKeys_.contains(controls_.p1MoveUp) ? 1.0 : 0.0)
-                      - (heldKeys_.contains(controls_.p1MoveDown) ? 1.0 : 0.0);
+        input.moveX = (isHeld(controls_.p1RotateRight) ? 1.0 : 0.0)
+                      - (isHeld(controls_.p1RotateLeft) ? 1.0 : 0.0);
+        input.moveY = (isHeld(controls_.p1MoveUp) ? 1.0 : 0.0)
+                      - (isHeld(controls_.p1MoveDown) ? 1.0 : 0.0);
         input.fire = (controls_.p1LmbFire && mouseLeftDown_)
-                     || heldKeys_.contains(controls_.p1Fire);
+                     || isHeld(controls_.p1Fire);
     } else {
-        input.moveX = (heldKeys_.contains(controls_.p2RotateRight) ? 1.0 : 0.0)
-                      - (heldKeys_.contains(controls_.p2RotateLeft) ? 1.0 : 0.0);
-        input.moveY = (heldKeys_.contains(controls_.p2MoveUp) ? 1.0 : 0.0)
-                      - (heldKeys_.contains(controls_.p2MoveDown) ? 1.0 : 0.0);
-        input.fire = heldKeys_.contains(controls_.p2Fire);
+        input.moveX = (isHeld(controls_.p2RotateRight) ? 1.0 : 0.0)
+                      - (isHeld(controls_.p2RotateLeft) ? 1.0 : 0.0);
+        input.moveY = (isHeld(controls_.p2MoveUp) ? 1.0 : 0.0)
+                      - (isHeld(controls_.p2MoveDown) ? 1.0 : 0.0);
+        input.fire = isHeld(controls_.p2Fire);
     }
 
     return input;
