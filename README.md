@@ -38,6 +38,6 @@ cmake --build build -j 4
 
 ## Windows 发布
 
-在上述环境中用 PowerShell 7 运行 `./packaging/package.ps1 -QtBin "$qt/bin" -MingwBin $gcc`。使用干净的输出目录，旧版同名目录请先归档。脚本会下载并校验 NSIS 工具，生成 dist 下的独立启动器、便携 ZIP 和校验值。源代码仓库不跟踪这些产物。推送版本标签后，Windows 发布工作流重新构建、测试并发布到 Releases。
+在上述环境中用 PowerShell 7 运行 `./packaging/package.ps1 -QtBin "$qt/bin" -MingwBin $gcc`。使用干净的输出目录，旧版同名目录请先归档。解压工具优先使用 7-Zip，也支持带 LZMA 解码器的 tar。脚本会下载并校验 NSIS 工具，生成 dist 下的独立启动器、便携 ZIP 和校验值。源代码仓库不跟踪这些产物。推送版本标签后，Windows 发布工作流重新构建、测试并发布到 Releases。
 
 运行库使用动态链接。见 [第三方声明](packaging/NOTICE.txt) 和 [许可文本](packaging/licenses/)。

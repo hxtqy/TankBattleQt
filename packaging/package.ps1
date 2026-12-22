@@ -24,7 +24,14 @@ if (!(Test-Path "$Nsis/Bin/makensis.exe")) {
         throw "NSIS archive checksum mismatch"
     }
     New-Item -ItemType Directory -Force $Nsis | Out-Null
-    tar -xf build/nsis.7z -C $Nsis
+    # Windows Server 2022 tar lacks the LZMA decoder for 7z archives.
+    if (Get-Command 7z.exe -ErrorAction SilentlyContinue) {
+        & 7z.exe x -y "-o$Nsis" build/nsis.7z
+    } elseif (Test-Path "$env:ProgramFiles/7-Zip/7z.exe") {
+        & "$env:ProgramFiles/7-Zip/7z.exe" x -y "-o$Nsis" build/nsis.7z
+    } else {
+        tar -xf build/nsis.7z -C $Nsis
+    }
     if ($LASTEXITCODE) { throw "Could not extract NSIS" }
 }
 $env:NSISDIR = (Resolve-Path $Nsis).Path

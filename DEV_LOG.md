@@ -531,3 +531,5 @@ Runtime smoke check:
 - Supersedes rapid four-shot at level 3. Laser uses the shared wall raycast, 1.25 map diagonals total, three reflections, one damage and reflected self-hit. Both inputs use positions captured before recoil. HUD, upgrade art, instructions, guide and team handoff updated.
 - Windows Qt 6.10.0 MinGW 13.1 Release: cmake --build build -j 4 and build/TankCoreTests.exe passed all 29 functions. testLaserPath covers reflected hits, corners, range, walls and bounce limit. Offscreen preview checked the actual path and draft card.
 - packaging/package.ps1 -QtBin D:/Qt/6.10.0/mingw_64/bin -MingwBin D:/Qt/Tools/mingw1310_64/bin built a self-extracting EXE and ZIP. Independent PATH smoke test verified packaged Qt libraries, platform plugin and responsive launcher window. Interactive play balance and high DPI remain unmeasured.
+
+Windows release follow-up: remote build and tests passed. Windows Server 2022 tar rejected the NSIS LZMA archive. Prefer 7-Zip on the runner and retain tar for compatible local hosts.
