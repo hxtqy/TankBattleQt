@@ -518,3 +518,16 @@ Runtime smoke check:
 - Draft completion reset the world without clearing canvas effects. Both final pick and skip now clear effects. Visible live combat pauses on focus loss, and hidden canvases discard elapsed time.
 - Windows, MinGW 13.1, Qt 6.10.0. Verified with `cmake -S . -B build`, `cmake --build build -j 4`, `.\build\TankCoreTests.exe` (27 functions passed).
 - Temporary Qt offscreen harness in build/check_ui.exe reproduced four failures before the UI fixes and exited 0 afterwards (focus, stage transitions, pick/skip effects, hidden accumulator). No interactive Alt-Tab, DPI or FPS measurements. Check these before presenting runtime claims.
+
+## 2026-12-22 - Supplies, barrel upgrades and Feast lightning
+
+- Two seeded supplies in both rulesets. Repair allows one extra HP, overdrive gives three extra slots and faster reload for eight seconds. TwinBarrel now upgrades to four shots and rapid four shots, then leaves that player's pool.
+- Feast sanity floor -180. Either player reaching the floor enables the following round's delayed lightning. One hit per strike. No trained or dedicated pickup/hazard AI.
+- QPainter: HUD timers, pickup lights, branching lightning, barrel visuals, bounce sparks, arena shading, draft and hangar details.
+- Windows Qt 6.10.0: cmake --build build -j 4 and build/TankCoreTests.exe passed (28 functions). Temporary offscreen build/preview.exe checked staged 1280x800 and 960x620 scenes. Compact status clipping corrected. Interactive balance, DPI and frame times still need playtesting.
+
+## 2026-12-22 - v1.0.0 Prism laser and Windows distribution
+
+- Supersedes rapid four-shot at level 3. Laser uses the shared wall raycast, 1.25 map diagonals total, three reflections, one damage and reflected self-hit. Both inputs use positions captured before recoil. HUD, upgrade art, instructions, guide and team handoff updated.
+- Windows Qt 6.10.0 MinGW 13.1 Release: cmake --build build -j 4 and build/TankCoreTests.exe passed all 29 functions. testLaserPath covers reflected hits, corners, range, walls and bounce limit. Offscreen preview checked the actual path and draft card.
+- packaging/package.ps1 -QtBin D:/Qt/6.10.0/mingw_64/bin -MingwBin D:/Qt/Tools/mingw1310_64/bin built a self-extracting EXE and ZIP. Independent PATH smoke test verified packaged Qt libraries, platform plugin and responsive launcher window. Interactive play balance and high DPI remain unmeasured.

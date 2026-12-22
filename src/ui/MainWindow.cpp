@@ -67,6 +67,30 @@ class Hangar final : public QWidget
         sky.setColorAt(.78, QColor("#101626"));
         sky.setColorAt(1, QColor("#080c16"));
         p.fillRect(rect(), sky);
+        const int horizon = height()*2/3;
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        const QPointF sun(width()*.5,height()*.40);
+        const double radius = height()*.31;
+        QRadialGradient glow(sun,radius*1.6);
+        glow.setColorAt(0,feast ? QColor(255,52,99,160) : QColor(13,205,212,146));
+        glow.setColorAt(1,Qt::transparent);
+        p.fillRect(rect(),glow);
+        p.setPen(QPen(accent,1));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(sun,radius,radius);
+        for (int side : {-1,1}) {
+            const QPointF origin(width()*(.5+.28*side),horizon);
+            QLinearGradient ray(origin,QPointF(origin.x(),0));
+            ray.setColorAt(0,QColor(255,204,133,83));
+            ray.setColorAt(1,Qt::transparent);
+            p.setBrush(ray);
+            p.setPen(Qt::NoPen);
+            double sweep=width()*.06*sin(tick*.025+side);
+            p.drawPolygon(QPolygonF{origin,{origin.x()+side*78+sweep,0},
+                                     {origin.x()+side*245+sweep,0}});
+        }
+        p.restore();
         p.setPen(QColor(185, 235, 255, 13));
         for (int x = width() / 2 % 42; x < width(); x += 42)
             p.drawLine(x, 0, x, height());
@@ -84,6 +108,19 @@ class Hangar final : public QWidget
                     p.fillRect(x + 4, y + j, 8, 3, QColor(242, 179, 114, 80));
         }
         p.fillRect(0, height() * 2 / 3, width(), height() / 3 + 2, QColor("#0a101d"));
+        p.save();
+        p.setClipRect(0,horizon,width(),height()-horizon);
+        for(int side : {-1,1}) {
+            QRadialGradient neon(QPointF(width()*(.5+.39*side),horizon),height()*.4);
+            neon.setColorAt(0,side<0 ? QColor(0,233,211,79) : QColor(255,96,64,83));
+            neon.setColorAt(1,Qt::transparent);
+            p.fillRect(rect(),neon);
+        }
+        p.setPen(QColor(159,213,238,32));
+        for(int i=-17;i<=17;++i)
+            p.drawLine(width()/2+i*45,horizon,width()/2+i*112,height());
+        for(int i=0;i<11;++i) p.drawLine(0,horizon+3*i*i,width(),horizon+3*i*i);
+        p.restore();
         for (int side : {1, -1}) {
             p.save();
             p.translate(side == 1 ? 0 : width(), height() * 2 / 3);
@@ -134,6 +171,10 @@ class Hangar final : public QWidget
                 box(x, -46, 2, 6, steel);
             box(39, -51, 12, 9, ink);
             box(41, -49, 8, 4, QColor("#fff1ba"));
+            QRadialGradient lamp(QPointF(75,-27),16);
+            lamp.setColorAt(0,QColor(255,232,145,175));
+            lamp.setColorAt(1,Qt::transparent);
+            p.fillRect(QRectF(59,-43,32,32),lamp);
             p.translate(56, -44);
             p.rotate(-10);
             box(0, -5, 52, 11, ink);
@@ -289,6 +330,12 @@ void showHelpDialog(QWidget *parent, const ControlSettings &controls)
     globalGrid->addWidget(makeBindingRow(
         QStringLiteral("返回菜单"), {Qt::Key_F10}, &dialog), 1, 1);
     layout->addLayout(globalGrid);
+    auto *tips = new QLabel(QStringLiteral(
+        "绿箱  生命 +1，满血时加一层护甲    ·    金箱  8 秒内弹量 +3，冷却 ×0.6"
+        "\n狂宴  双管 → 四联 → 反射激光    ·    理智到 −180，下局避开红色雷圈"), &dialog);
+    tips->setAlignment(Qt::AlignCenter);
+    tips->setStyleSheet(QStringLiteral("color:#8fe9d8;font-size:14px;"));
+    layout->addWidget(tips);
 
     auto *okButton = new QPushButton(QStringLiteral("我知道了"), &dialog);
     okButton->setFont(uiFont(20, true));
@@ -500,8 +547,8 @@ void MainWindow::updateRuleSubtitle()
     static_cast<Hangar *>(menuPage_)->feast = ruleSet_ == tank::core::RuleSet::Feast;
     menuPage_->update();
     ruleSubtitle_->setText(ruleSet_ == tank::core::RuleSet::Feast
-        ? QStringLiteral("每局掉理智 · 败者追赶 · 胜者酒诡加码")
-        : QStringLiteral("标准坦克对战（纯竞技）"));
+        ? QStringLiteral("败者追赶 · 胜者签约 · 理智 −180 开启地狱")
+        : QStringLiteral("绿箱回血或加甲 · 金箱超频 8 秒"));
 }
 
 void MainWindow::restorePageFocus()

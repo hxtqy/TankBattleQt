@@ -15,6 +15,18 @@
 
 namespace tank::core {
 
+struct LaserBeam {
+    static constexpr int maxReflections = 3;
+    static constexpr double duration = .18;
+    std::array<Vec2, maxReflections + 2> points{};
+    int count = 0;
+    int hitIndex = -1;
+    double remaining = 0;
+};
+
+LaserBeam traceLaser(Vec2 start, Vec2 dir, const Maze &maze,
+                     const std::array<Tank, 2> &tanks, std::size_t shooter, double radius);
+
 // Owns one running match: maze, tanks, bullets, explosions, scores, and round
 // state. Pure C++17; render code reads it through the const getters.
 class GameWorld final {
@@ -50,6 +62,13 @@ public:
     const std::vector<Bullet> &bullets() const { return bullets_; }
     const std::vector<ExplosionEffect> &explosions() const { return explosions_; }
     const std::array<int, 2> &scores() const { return scores_; }
+    const std::array<LaserBeam, 2> &lasers() const { return lasers_; }
+    bool hellMode() const { return hell_; }
+    const std::vector<Supply> &supplies() const { return supplies_; }
+    const std::optional<Lightning> &lightning() const { return lightning_; }
+    double overdrive(PlayerId id) const { return boost_[tankIndex(id)]; }
+    int ammoLimit(PlayerId id) const;
+    int barrelLevel(PlayerId id) const { return playerModifiers(id).barrelLevel; }
     int roundNumber() const { return roundNumber_; }
     bool paused() const { return paused_; }
     RoundOutcome roundOutcome() const { return roundOutcome_; }
@@ -57,9 +76,11 @@ public:
 
 private:
     static std::size_t tankIndex(PlayerId id);
-    void tryFire(Tank &tank, const PlayerInput &input);
+    void tryFire(Tank &tank, const PlayerInput &input, const std::array<Tank, 2> &beforeRecoil);
     void releaseBullet(int ownerId);
     void damageTank(Tank &tank, int amount);
+    void spawnSupply(SupplyKind kind);
+    void updateField(double dt);
     void updateBullets(double dt);
     void updateExplosions(double dt);
     void updateRoundEnd(double dt);
@@ -75,6 +96,14 @@ private:
     double effectiveBulletSpeedMult(std::size_t index) const;
     double effectiveCooldownSec(std::size_t index) const;
 
+    std::array<LaserBeam, 2> lasers_{};
+    std::array<int, 2> laserHits_{};
+    bool hell_ = false;
+    std::vector<Supply> supplies_;
+    std::optional<Lightning> lightning_;
+    std::array<double, 2> boost_{};
+    double refill_ = 0, strike_ = 0;
+    std::uint32_t fieldSeed_ = 0;
     GameConfig config_;
     GameMode mode_ = GameMode::VsBot;
     RuleSet ruleSet_ = RuleSet::Classic;

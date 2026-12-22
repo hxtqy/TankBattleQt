@@ -1,0 +1,15 @@
+TankBattleQt for Windows x64
+
+Qt 6.10.0 Core, Gui, Widgets and Windows plugins are used as unmodified
+shared libraries under LGPLv3. Copyright The Qt Company Ltd and contributors.
+The portable ZIP allows library replacement and debugging of modifications.
+Qt license texts and runtime notices are in licenses/. Qt source and notices:
+https://download.qt.io/archive/qt/6.10/6.10.0/submodules/qtbase-everywhere-src-6.10.0.zip
+https://doc.qt.io/qt-6/qtcore-attribution.html
+https://doc.qt.io/qt-6/qtgui-attribution.html
+
+GCC 13.1 runtime libraries use the GCC Runtime Library Exception.
+https://gcc.gnu.org/releases.html
+MinGW-w64 and winpthreads: https://www.mingw-w64.org/
+NSIS launcher: https://nsis.sourceforge.io/
+Game source and build instructions: https://github.com/hxtqy/TankBattleQt

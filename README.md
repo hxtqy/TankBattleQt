@@ -1,81 +1,43 @@
-# TankBattleQt
+# 坦克大战 · TankBattleQt
 
-C++17 + Qt Widgets 2D Tank Battle, created as a course-design project.
+一款用 C++17 和 Qt Widgets 实现的桌面迷宫坦克游戏。支持本地双人和人机对战，画面由 QPainter 绘制。
 
-**Current status: Phase 0 — smoke-test harness only.** The window, fixed-step
-loop, input HUD, UTF-8 rendering, and deployment path are in place. Maze,
-tanks, bullets, ricochet, collision, and AI gameplay are intentionally not
-implemented yet.
+**[Windows x64 单文件 EXE](https://github.com/hxtqy/TankBattleQt/releases/latest/download/TankBattleQt-Windows-x64.exe)** · [便携 ZIP](https://github.com/hxtqy/TankBattleQt/releases/latest/download/TankBattleQt-Windows-x64.zip) · [发布记录和校验值](https://github.com/hxtqy/TankBattleQt/releases)
 
-## Requirements
+双击 EXE 即可启动，无需安装 Qt。ZIP 请完整解压再打开 TankBattleQt.exe。首次运行可能出现 Windows 未签名应用提示。请核对来源及 SHA256SUMS.txt。
 
-- CMake **3.16+** and a C++17 compiler
-- Qt **Widgets** (Qt 6 preferred; Qt 5 is a build-time fallback)
-- A matching Qt compiler kit, for example Qt 6.10.0 MinGW 64-bit + MinGW 13.1.0
+![狂宴反射激光演示](docs/laser.png)
 
-`CMakeLists.txt` does not hardcode a Qt path. CMake detects Qt6 first, then Qt5.
+*离屏演示场景，预设满级炮组。图中光束经过三次反射。*
 
-## Build — verified local toolchain (Qt 6.10.0 + MinGW 13.1.0 + Ninja)
+## 怎么玩
 
-Run from the repository root in PowerShell:
+玩家一用方向键移动和转向，M 或鼠标左键开火。玩家二用 WASD 和 Q。Esc 暂停，F10 返回菜单。结算按回车或空格。
 
-```powershell
-$env:PATH = "D:\Qt\Tools\mingw1310_64\bin;D:\Qt\6.10.0\mingw_64\bin;$env:PATH"
+- **经典**　随机连通迷宫、炮弹反射、堵管炸膛和半秒同归于尽窗口。两种模式都能拾取绿箱回血或加甲，金箱短时超频。
+- **狂宴**　败者先选强化，胜者可付出理智签约。双管炮可升四联炮，第三次获得变为棱镜激光。光束最多反射 3 次，折返能伤己。
+- **地狱**　任一玩家理智降到 −180，下一局全场开启雷击。预警 2.2 秒，一次扣 1 HP。
 
-& "D:\Qt\Tools\CMake_64\bin\cmake.exe" -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-  -DCMAKE_PREFIX_PATH=D:/Qt/6.10.0/mingw_64 `
-  -DCMAKE_C_COMPILER=D:/Qt/Tools/mingw1310_64/bin/gcc.exe `
-  -DCMAKE_CXX_COMPILER=D:/Qt/Tools/mingw1310_64/bin/g++.exe `
-  -DCMAKE_MAKE_PROGRAM=D:/Qt/Tools/Ninja/ninja.exe
+[试玩与操作指南](docs/PLAY.md) · [实现与答辩](docs/HOW_IT_WORKS.md) · [报告和 PPT 交接](docs/TEAM_HANDOFF.md) · [开发记录](DEV_LOG.md)
 
-& "D:\Qt\Tools\CMake_64\bin\cmake.exe" --build build
+## 本地构建
 
-& "D:\Qt\6.10.0\mingw_64\bin\windeployqt6.exe" --release "build\TankBattleQt.exe"
-```
-
-Generic build for another Qt kit:
+Windows 参考环境为 Qt 6.10.0 MinGW 64-bit、MinGW 13.1.0、CMake 3.16+ 和 Ninja。在 PowerShell 将下方路径换为本机对应目录，确保 CMake 与 Ninja 已在 PATH 中。
 
 ```powershell
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=<path-to-Qt-kit>
-cmake --build build
-<path-to-Qt-kit>\bin\windeployqt6.exe --release build\TankBattleQt.exe
+$qt = 'D:/Qt/6.10.0/mingw_64'
+$gcc = 'D:/Qt/Tools/mingw1310_64/bin'
+$env:PATH = "$gcc;$qt/bin;$env:PATH"
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qt" -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+cmake --build build -j 4
+./build/TankCoreTests.exe
+./build/TankBattleQt.exe
 ```
 
-Use `windeployqt.exe` instead of `windeployqt6.exe` for a Qt 5 kit. Keep the
-build directory out of source (`build/` is ignored).
+核心测试使用 C++ assert，不依赖 Qt。覆盖物理、机器人、狂宴、拾取、雷击和激光路径。实机帧率、不同 DPI 下的表现以及数值平衡仍需试玩。
 
-## Run
+## Windows 发布
 
-- Double-click `run_local.bat` (a local, git-ignored launcher that prepends the
-  verified MinGW/Qt runtime paths), or
-- run `build\TankBattleQt.exe` directly after deployment.
+在上述环境中用 PowerShell 7 运行 `./packaging/package.ps1 -QtBin "$qt/bin" -MingwBin $gcc`。使用干净的输出目录，旧版同名目录请先归档。脚本会下载并校验 NSIS 工具，生成 dist 下的独立启动器、便携 ZIP 和校验值。源代码仓库不跟踪这些产物。推送版本标签后，Windows 发布工作流重新构建、测试并发布到 Releases。
 
-## Phase 0 controls
-
-| Input | Smoke-test effect |
-|---|---|
-| `Left` / `Right`, or `A` / `D` | Rotate the vector tank placeholder |
-| Left mouse button | Highlight `LMB`; clicking also focuses the canvas |
-| `M` | Highlight P1 fallback `M` |
-| `W` `S` `A` `D` | Highlight P2 movement keys |
-| `Q` | Highlight P2 fire key |
-| `Esc` | Toggle the PAUSED overlay |
-
-The HUD also displays the live cursor position inside the canvas, `LMB` state,
-FPS, and frame time. Moving the cursor outside the canvas shows `outside`.
-
-## Project layout
-
-```text
-src/
-  core/      Pure C++17 constants and input/state types (no Qt headers)
-  render/    GameCanvas: QWidget + QPainter smoke rendering and input HUD
-  ui/        MainWindow: top-level Qt window
-  ai/        Placeholder for the later A* phase
-assets/      Placeholder for later assets
-config/      Placeholder for local configuration (api_secrets.json is ignored)
-```
-
-See [DEV_LOG.md](DEV_LOG.md) for the verified build/deploy record and Phase 1
-entry criteria. This repository uses the shared project rules in
-[AGENTS.md](AGENTS.md) and `.dsh/skills/`.
+运行库使用动态链接。见 [第三方声明](packaging/NOTICE.txt) 和 [许可文本](packaging/licenses/)。

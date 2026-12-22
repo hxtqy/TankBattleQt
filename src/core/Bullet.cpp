@@ -200,6 +200,8 @@ void Bullet::step(float dt, const GameConfig &cfg, const std::vector<WallRect> &
         }
 
         if (reflected) {
+            lastBouncePos = pos;
+            lastBounceAge = age;
             ++bounces;
             if (bounces > bounceLimit) {
                 alive = false;

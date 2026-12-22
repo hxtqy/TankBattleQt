@@ -63,7 +63,7 @@ bool neutralModifiers(const TankModifiers &mod)
     return mod.moveSpeedMult == 1.0f && mod.turnSpeedMult == 1.0f
            && mod.bulletSpeedMult == 1.0f && mod.cooldownMult == 1.0f
            && mod.bonusMaxBounces == 0 && mod.bonusMaxBullets == 0
-           && mod.bonusMaxHp == 0 && !mod.doubleShot;
+           && mod.bonusMaxHp == 0 && mod.barrelLevel == 0;
 }
 
 bool sameModifiers(const TankModifiers &a, const TankModifiers &b)
@@ -72,7 +72,7 @@ bool sameModifiers(const TankModifiers &a, const TankModifiers &b)
            && a.bulletSpeedMult == b.bulletSpeedMult && a.cooldownMult == b.cooldownMult
            && a.bonusMaxBounces == b.bonusMaxBounces
            && a.bonusMaxBullets == b.bonusMaxBullets
-           && a.bonusMaxHp == b.bonusMaxHp && a.doubleShot == b.doubleShot;
+           && a.bonusMaxHp == b.bonusMaxHp && a.barrelLevel == b.barrelLevel;
 }
 
 void testMazeSeedsAndSpawns()
@@ -1290,7 +1290,7 @@ void testFeastClampingAndDoubleShot()
             applyCard(card, mod, sanity);
         }
     }
-    assert(sanity == 0);
+    assert(sanity == -180);
     assert(mod.moveSpeedMult >= 0.6f && mod.moveSpeedMult <= 1.8f);
     assert(mod.turnSpeedMult >= 0.6f && mod.turnSpeedMult <= 1.8f);
     assert(mod.bulletSpeedMult >= 0.7f && mod.bulletSpeedMult <= 1.8f);
@@ -1298,7 +1298,7 @@ void testFeastClampingAndDoubleShot()
     assert(mod.bonusMaxBounces >= 0 && mod.bonusMaxBounces <= 5);
     assert(mod.bonusMaxBullets >= 0 && mod.bonusMaxBullets <= 5);
     assert(mod.bonusMaxHp >= 0 && mod.bonusMaxHp <= 4);
-    assert(mod.doubleShot);
+    assert(mod.barrelLevel == 3);
     assert(isCursedCard(CardId::WineFrenzy) && isCursedCard(CardId::AbyssArmor));
     assert(!isCursedCard(CardId::TwinBarrel));
 
@@ -1309,7 +1309,7 @@ void testFeastClampingAndDoubleShot()
     }
     assert(approx(frenzyMod.cooldownMult, 0.45, 1e-6));
     assert(approx(frenzyMod.bulletSpeedMult, 1.8, 1e-6));
-    assert(frenzySanity == 0);
+    assert(frenzySanity == -180);
 
     TankModifiers armorMod;
     int armorSanity = 100;
@@ -1318,7 +1318,7 @@ void testFeastClampingAndDoubleShot()
     }
     assert(armorMod.bonusMaxHp == 4);
     assert(armorMod.bonusMaxBounces == 5);
-    assert(armorSanity == 0);
+    assert(armorSanity == -180);
 
     GameWorld world;
     GameConfig cfg = oneCellConfig();
@@ -1400,7 +1400,7 @@ void testFeastClampingAndDoubleShot()
     assert(maxSeen == ammoCap);
 
     givePlayerCard(CardId::TwinBarrel);
-    assert(world.playerModifiers(PlayerId::Player1).doubleShot);
+    assert(world.playerModifiers(PlayerId::Player1).barrelLevel);
     assert(world.roundOutcome() == RoundOutcome::None);
 
     world.config().fireCooldownSec = 0.001; // effective cooldown must clamp to >= 0.05s
@@ -1423,12 +1423,132 @@ void testFeastClampingAndDoubleShot()
     world.step(0.05, fire, idle);
     assert(world.bullets().size() == 2);
     assert(p1.activeBullets == 2);
+
+    for (int level : {2, 3}) {
+        world.resetRound();
+        world.config().fireCooldownSec = .25;
+        givePlayerCard(CardId::TwinBarrel);
+        assert(world.barrelLevel(PlayerId::Player1) == level);
+        p1.pos = {100,240};
+        p2.pos = {400,400};
+        world.step(.01, fire, idle);
+        if (level == 2) {
+            assert(p1.activeBullets == 4);
+        } else {
+            assert(world.bullets().empty() && p1.activeBullets == 0);
+            assert(world.lasers()[0].remaining > 0 && p1.fireCooldownSec >= .45);
+            assert(approx(world.lasers()[0].points[1].x, 476., .001));
+            world.resetRound();
+            assert(world.lasers()[0].remaining == 0);
+            p1.pos = {100,240};
+            p2.pos = {300,240};
+            p1.angle = 0;
+            world.step(.01, fire, idle);
+            assert(p2.hp == 2 && approx(world.lasers()[0].points[1].x,284.,.001));
+            for (int i=0;i<5;++i) world.step(.05, fire, idle);
+            assert(p2.hp == 2 && world.lasers()[0].remaining == 0);
+            world.resetRound();
+            p1.pos = {460,240};
+            p1.angle = 0;
+            p2.pos = {110,240};
+            world.step(.01, fire, idle);
+            assert(p1.hp == 2 && world.lasers()[0].remaining == 0);
+        }
+    }
+    world.resetRound();
+    playLoserRound();
+    for (auto c : world.draftChoices()) assert(c != CardId::TwinBarrel);
+}
+
+void testLaserPath()
+{
+    Maze arena(1, 1, 1, 480, 8);
+    std::array<Tank,2> cars{};
+    cars[0].alive = cars[1].alive = true;
+    cars[0].pos = {100,100};
+    cars[1].pos = {376,338};
+    // Bounce at (476,288), then encounter P2 on the reflected leg.
+    const auto bank = traceLaser({124,112}, normalized({2,1}), arena, cars, 0,16);
+    assert(bank.count == 3 && bank.hitIndex == 1);
+    assert(approx(bank.points[1].x,476) && approx(bank.points[1].y,288));
+    const auto back = traceLaser({124,100},{1,0},arena,cars,0,16);
+    assert(back.hitIndex == 0 && approx(back.points[2].x,116));
+    cars[0].alive = cars[1].alive = false;
+    const auto corner = traceLaser({240,240},normalized({1,1}),arena,cars,0,16);
+    assert(corner.count == 3 && corner.points[2].x < 240 && corner.points[2].y < 240);
+    double total = 0;
+    for (int i = 1; i < corner.count; ++i) total += length(corner.points[i]-corner.points[i-1]);
+    assert(approx(total,1.25*std::hypot(480.,480.),1e-5));
+    Maze narrow(1,1,10,96,8);
+    const auto shortLegs = traceLaser({48,48},{1,0},narrow,cars,0,16);
+    assert(shortLegs.count == 5);
+    // A tank behind the first wall cannot be hit through it.
+    Maze corridor(4, 3, 3, 96, 8, 0);
+    cars[1].alive = true;
+    for (const auto &wall : corridor.walls()) {
+        if (wall.w >= wall.h || wall.x <= 0 || wall.x > 240) continue;
+        cars[1].pos = {wall.x + 48, wall.y + 48};
+        const auto blocked = traceLaser({wall.x - 24, wall.y + 48},{1,0},corridor,cars,0,16);
+        assert(blocked.hitIndex == -1);
+    }
+}
+
+void testSuppliesAndLightning()
+{
+    GameWorld w;
+    w.setMode(GameMode::Local2P);
+    auto &a = w.tank(PlayerId::Player1);
+    auto &b = w.tank(PlayerId::Player2);
+    const auto tick = [&](int n) { while (n-- > 0) w.step(.05, {}, {}); };
+    assert(w.supplies().size() == 2);
+    const auto items = w.supplies();
+    w.resetRound(w.maze().seed());
+    assert(length(items[0].pos - w.supplies()[0].pos) < .01);
+    a.pos = items[0].pos;
+    b.pos = items[1].pos;
+    tick(1);
+    assert(w.supplies().empty() && a.hp == a.maxHp + 1);
+    assert(w.ammoLimit(PlayerId::Player2) == 8);
+    w.togglePause();
+    tick(200);
+    assert(w.overdrive(PlayerId::Player2) == 8);
+    w.togglePause();
+    tick(165);
+    assert(w.ammoLimit(PlayerId::Player2) == 5);
+    tick(450);
+    assert(w.supplies().size() == 2 && !w.lightning());
+    w.setRuleSet(RuleSet::Feast);
+    for (int round = 0; round < 7; ++round) {
+        assert(!w.hellMode());
+        b.alive = false;
+        tick(12);
+        assert(w.skipDraft());
+        assert(w.selectDraftCard(CardId::WineFrenzy));
+    }
+    assert(w.hellMode() && w.playerSanity(PlayerId::Player1) == -180);
+    assert(w.playerSanity(PlayerId::Player2) > -180);
+    tick(118);
+    assert(!w.lightning());
+    tick(4);
+    assert(w.lightning() && w.lightning()->remaining > 2);
+    auto &victim = length(a.pos - w.lightning()->pos) < 1 ? a : b;
+    victim.hp = 3;
+    tick(39);
+    assert(victim.hp == 3);
+    tick(10);
+    assert(victim.hp == 2);
+    tick(20);
+    assert(!w.lightning() && victim.hp == 2);
+    w.resetMatch();
+    assert(!w.hellMode() && !w.lightning());
 }
 
 } // namespace
 
 int main()
 {
+    testLaserPath();
+    testSuppliesAndLightning();
     testMazeSeedsAndSpawns();
     testFastBulletDoesNotTunnel();
     testBouncePreservesSpeedAndFlipsAxis();

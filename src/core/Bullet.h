@@ -17,6 +17,8 @@ struct Bullet {
     // Per-bullet bounce budget; 0 (or negative) falls back to cfg.bulletMaxBounces.
     int maxBounces = 0;
     bool alive = true;
+    Vec2 lastBouncePos{};
+    double lastBounceAge = -1;
 
     static Vec2 computeMuzzleSpawn(const Tank &tank,
                                    const GameConfig &cfg,

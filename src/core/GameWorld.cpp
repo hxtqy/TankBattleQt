@@ -1,7 +1,9 @@
+#include "core/Raycast.h"
 #include "core/GameWorld.h"
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 #include <cstddef>
 #include <vector>
 
@@ -96,6 +98,17 @@ void GameWorld::resetRound(std::optional<std::uint32_t> seed)
         t.activeBullets = 0;
     }
 
+    hell_ = ruleSet_ == RuleSet::Feast && std::min(sanity_[0], sanity_[1]) <= kMinSanity;
+    fieldSeed_ = actualSeed;
+    boost_ = {};
+    lasers_ = {};
+    laserHits_ = {};
+    refill_ = 10;
+    strike_ = 6;
+    lightning_.reset();
+    supplies_.clear();
+    spawnSupply(SupplyKind::Repair);
+    spawnSupply(SupplyKind::Overdrive);
     bullets_.clear();
     explosions_.clear();
     bot_.reset();
@@ -137,6 +150,7 @@ void GameWorld::step(double dt, const PlayerInput &p1, const PlayerInput &p2)
         return;
     }
 
+    for (auto &beam : lasers_) beam.remaining = std::max(0., beam.remaining - dt);
     updateExplosions(dt);
     if (roundOutcome_ != RoundOutcome::None) {
         return;
@@ -167,14 +181,126 @@ void GameWorld::step(double dt, const PlayerInput &p1, const PlayerInput &p2)
                                  maze_.walls());
     }
 
-    tryFire(t1, p1);
-    tryFire(t2, p2Effective);
+    updateField(dt);
+    laserHits_ = {};
+    const auto beforeRecoil = tanks_;
+    tryFire(t1, p1, beforeRecoil);
+    tryFire(t2, p2Effective, beforeRecoil);
+    // Apply hits together so neither input gets priority in a laser duel.
+    if (laserHits_[0]) damageTank(t1, laserHits_[0]);
+    if (laserHits_[1]) damageTank(t2, laserHits_[1]);
 
     updateBullets(dt);
     updateRoundEnd(dt);
 }
 
-void GameWorld::tryFire(Tank &tank, const PlayerInput &input)
+int GameWorld::ammoLimit(PlayerId id) const
+{
+    return config_.maxActiveBullets + playerModifiers(id).bonusMaxBullets
+           + (overdrive(id) > 0 ? 3 : 0);
+}
+
+void GameWorld::spawnSupply(SupplyKind kind)
+{
+    if (supplies_.size() >= 2 || maze_.cellSize() < 56) return;
+    std::vector<Vec2> candidates;
+    for (int y = 0; y < maze_.rows(); ++y) {
+        for (int x = 0; x < maze_.cols(); ++x) {
+            const Vec2 pos{(x + .5) * maze_.cellSize(), (y + .5) * maze_.cellSize()};
+            if (length(pos - tanks_[0].pos) < 120 || length(pos - tanks_[1].pos) < 120)
+                continue;
+            if (!supplies_.empty() && length(pos - supplies_.front().pos) < 180) continue;
+            if (lightning_ && length(pos - lightning_->pos) < 90) continue;
+            candidates.push_back(pos);
+        }
+    }
+    if (candidates.empty()) return;
+    std::mt19937 rng(fieldSeed_++);
+    supplies_.push_back({candidates[rng() % candidates.size()], kind});
+}
+
+void GameWorld::updateField(double dt)
+{
+    for (double &time : boost_) time = std::max(0.0, time - dt);
+    if (lightning_) {
+        const bool warning = lightning_->remaining > 0;
+        lightning_->remaining -= dt;
+        if (warning && lightning_->remaining <= 0) {
+            for (auto &t : tanks_)
+                if (length(t.pos - lightning_->pos) <= Lightning::radius) damageTank(t, 1);
+        }
+        if (lightning_->remaining <= -.32) lightning_.reset();
+    }
+    if (!tanks_[0].alive || !tanks_[1].alive) return;
+    if (hell_ && !lightning_ && (strike_ -= dt) <= 0) {
+        // Lock one cell near a player. The warning never tracks movement.
+        std::mt19937 rng(fieldSeed_++);
+        const Vec2 target = tanks_[rng() % 2].pos;
+        const double size = maze_.cellSize();
+        const Vec2 center{(std::floor(target.x / size) + .5) * size,
+                          (std::floor(target.y / size) + .5) * size};
+        lightning_ = Lightning{center, Lightning::warning};
+        strike_ = 10 + rng() % 5;
+    }
+    for (auto it = supplies_.begin(); it != supplies_.end();) {
+        bool taken = false;
+        for (std::size_t i = 0; i < tanks_.size(); ++i) {
+            auto &t = tanks_[i];
+            if (length(t.pos - it->pos) > config_.tankRadius + 12) continue;
+            if (it->kind == SupplyKind::Repair) {
+                if (t.hp >= t.maxHp + 1) continue;
+                ++t.hp;
+            } else {
+                boost_[i] = 8;
+            }
+            taken = true;
+            break;
+        }
+        if (taken) it = supplies_.erase(it);
+        else ++it;
+    }
+    if (supplies_.size() < 2 && (refill_ -= dt) <= 0) {
+        spawnSupply(supplies_.empty() || supplies_.front().kind == SupplyKind::Overdrive
+                        ? SupplyKind::Repair : SupplyKind::Overdrive);
+        refill_ = 10;
+    }
+}
+
+LaserBeam traceLaser(Vec2 start, Vec2 dir, const Maze &maze,
+                     const std::array<Tank, 2> &tanks, std::size_t shooter, double radius)
+{
+    LaserBeam beam;
+    beam.remaining = LaserBeam::duration;
+    beam.points[beam.count++] = start;
+    double budget = 1.25 * std::hypot(maze.worldWidth(), maze.worldHeight());
+    for (int leg = 0; leg <= LaserBeam::maxReflections && budget > 1e-7; ++leg) {
+        const auto wall = raycastWalls(start, dir, budget, maze.walls(),
+                                       maze.worldWidth(), maze.worldHeight());
+        double travel = wall.t;
+        for (std::size_t i = 0; i < tanks.size(); ++i) {
+            if (!tanks[i].alive || (i == shooter && leg == 0)) continue;
+            const Vec2 delta = tanks[i].pos - start;
+            const double along = dot(delta, dir);
+            const double chordSq = radius * radius - (lengthSquared(delta) - along * along);
+            if (chordSq < 0) continue;
+            const double chord = std::sqrt(chordSq);
+            const double entry = std::max(0., along - chord);
+            if (along + chord >= 0 && entry < travel) {
+                travel = entry;
+                beam.hitIndex = static_cast<int>(i);
+            }
+        }
+        start += dir * travel;
+        beam.points[beam.count++] = start;
+        if (beam.hitIndex >= 0 || !wall.hit) break;
+        budget -= travel;
+        dir -= wall.normal * (2 * dot(dir, wall.normal));
+    }
+    return beam;
+}
+
+void GameWorld::tryFire(Tank &tank, const PlayerInput &input,
+                        const std::array<Tank, 2> &beforeRecoil)
 {
     if (!tank.alive || !input.fire) {
         return;
@@ -188,7 +314,7 @@ void GameWorld::tryFire(Tank &tank, const PlayerInput &input)
     const double cooldownSec = effectiveCooldownSec(index);
     const double bulletSpeed =
         static_cast<double>(config_.bulletSpeed) * effectiveBulletSpeedMult(index);
-    const int ammoCap = config_.maxActiveBullets + mod.bonusMaxBullets;
+    const int ammoCap = ammoLimit(index == 0 ? PlayerId::Player1 : PlayerId::Player2);
     const int bounceLimit = config_.bulletMaxBounces + mod.bonusMaxBounces;
 
     // No shot means no backfire. Each barrel still checks the remaining slots.
@@ -241,13 +367,24 @@ void GameWorld::tryFire(Tank &tank, const PlayerInput &input)
     };
 
     int fired = 0;
-    if (mod.doubleShot) {
-        constexpr double kTwinSpreadRadians = 0.10;
+    if (mod.barrelLevel == 3) {
+        const Vec2 dir{std::cos(tank.angle), std::sin(tank.angle)};
+        lasers_[index] = traceLaser(tank.pos + dir * config_.tankBarrelLength, dir,
+                                    maze_, beforeRecoil, index, config_.tankRadius);
+        const int victim = lasers_[index].hitIndex;
+        if (victim >= 0) ++laserHits_[victim];
+        fired = 1;
+    } else if (mod.barrelLevel > 0) {
+        const double kTwinSpreadRadians = mod.barrelLevel == 1 ? .10 : .065;
         if (fireAtAngle(tank.angle - kTwinSpreadRadians)) {
             ++fired;
         }
         if (fireAtAngle(tank.angle + kTwinSpreadRadians)) {
             ++fired;
+        }
+        if (mod.barrelLevel >= 2) {
+            fired += fireAtAngle(tank.angle - .195);
+            fired += fireAtAngle(tank.angle + .195);
         }
     } else if (fireAtAngle(tank.angle)) {
         ++fired;
@@ -262,7 +399,7 @@ void GameWorld::tryFire(Tank &tank, const PlayerInput &input)
             const PlayerId shooterId =
                 index == 0 ? PlayerId::Player1 : PlayerId::Player2;
             float dist = 6.0f + 10.0f * distortionLevel(shooterId);
-            if (mod.doubleShot) {
+            if (mod.barrelLevel > 0) {
                 dist = std::min(dist * 1.25f, 20.0f);
             }
             const Vec2 backward{-std::cos(tank.angle), -std::sin(tank.angle)};
@@ -400,8 +537,8 @@ void GameWorld::lockRoundOutcome()
 
     if (ruleSet_ == RuleSet::Feast && roundOutcome_ != RoundOutcome::Draw) {
         // Every non-draw Feast round drains sanity from both players.
-        sanity_[0] = std::clamp(sanity_[0] - kNaturalSanityDrain, 0, 100);
-        sanity_[1] = std::clamp(sanity_[1] - kNaturalSanityDrain, 0, 100);
+        sanity_[0] = std::clamp(sanity_[0] - kNaturalSanityDrain, kMinSanity, 100);
+        sanity_[1] = std::clamp(sanity_[1] - kNaturalSanityDrain, kMinSanity, 100);
 
         const bool p1Won = roundOutcome_ == RoundOutcome::Player1Wins;
         const PlayerId winner = p1Won ? PlayerId::Player1 : PlayerId::Player2;
@@ -520,6 +657,7 @@ void GameWorld::generateNormalDraftChoices()
 {
     std::vector<CardId> pool;
     for (CardId card : kNormalCards) {
+        if (card == CardId::TwinBarrel && barrelLevel(pendingDraftPlayer_) >= 3) continue;
         pool.push_back(card);
     }
     draftChoices_.clear();
@@ -540,7 +678,8 @@ void GameWorld::generatePactDraftChoices()
 
 void GameWorld::autoPickBotNormalCard()
 {
-    const CardId card = kNormalCards[nextRandom() % 6u];
+    const auto count = barrelLevel(PlayerId::Player2) >= 3 ? 5u : 6u;
+    const CardId card = kNormalCards[nextRandom() % count];
     const std::size_t botIndex = tankIndex(PlayerId::Player2);
     applyCard(card, modifiers_[botIndex], sanity_[botIndex]);
 }
@@ -574,6 +713,9 @@ double GameWorld::effectiveCooldownSec(std::size_t index) const
     if (ruleSet_ == RuleSet::Feast && sanity_[index] < 30) {
         mult *= 0.85;
     }
+    if (boost_[index] > 0) mult *= .60;
+    if (modifiers_[index].barrelLevel == 3)
+        return std::max(.45, static_cast<double>(config_.fireCooldownSec) * mult * 2.5);
     return std::max(0.05, static_cast<double>(config_.fireCooldownSec) * mult);
 }
 

@@ -69,6 +69,19 @@ enum class RuleSet {
 };
 
 // Neutral defaults; every field is clamped whenever a card is applied.
+inline constexpr int kMinSanity = -180;
+enum class SupplyKind { Repair, Overdrive };
+struct Supply {
+    Vec2 pos;
+    SupplyKind kind;
+};
+struct Lightning {
+    Vec2 pos;
+    double remaining;
+    static constexpr double warning = 2.2;
+    static constexpr double radius = 35.0;
+};
+
 struct TankModifiers {
     float moveSpeedMult = 1.0f;   // 0.6..1.8
     float turnSpeedMult = 1.0f;   // 0.6..1.8
@@ -77,7 +90,7 @@ struct TankModifiers {
     int bonusMaxBounces = 0;      // 0..5
     int bonusMaxBullets = 0;      // 0..5
     int bonusMaxHp = 0;           // 0..4
-    bool doubleShot = false;
+    int barrelLevel = 0;
 };
 
 enum class CardId {
@@ -124,8 +137,8 @@ inline void applyCard(CardId card, TankModifiers &mod, int &sanity)
         mod.bonusMaxBullets += 2;
         break;
     case CardId::TwinBarrel:
-        mod.doubleShot = true;
-        mod.cooldownMult *= 1.15f;
+        if (mod.barrelLevel == 0) mod.cooldownMult *= 1.15f;
+        mod.barrelLevel = std::min(3, mod.barrelLevel + 1);
         break;
     case CardId::WineFrenzy:
         mod.cooldownMult *= 0.72f;
@@ -146,7 +159,7 @@ inline void applyCard(CardId card, TankModifiers &mod, int &sanity)
     mod.bonusMaxBounces = std::clamp(mod.bonusMaxBounces, 0, 5);
     mod.bonusMaxBullets = std::clamp(mod.bonusMaxBullets, 0, 5);
     mod.bonusMaxHp = std::clamp(mod.bonusMaxHp, 0, 4);
-    sanity = std::clamp(sanity, 0, 100);
+    sanity = std::clamp(sanity, kMinSanity, 100);
 }
 
 } // namespace tank::core

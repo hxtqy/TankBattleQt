@@ -1,0 +1,57 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.0'
+          arch: win64_mingw
+          tools: 'tools_mingw1310,qt.tools.win64_mingw1310'
+          add-tools-to-path: true
+      - name: Build and test
+        shell: pwsh
+        run: |
+          $compiler = (Resolve-Path "$env:IQTA_TOOLS/mingw1310_64/bin").Path
+          "$compiler" >> $env:GITHUB_PATH
+          $env:PATH = "$compiler;$env:PATH"
+          cmake -S . -B build -G Ninja "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build build -j 4
+          if ($LASTEXITCODE) { exit 1 }
+          ./build/TankCoreTests.exe
+      - name: Package
+        shell: pwsh
+        run: |
+          ./packaging/package.ps1 -QtBin "$env:QT_ROOT_DIR/bin" -MingwBin (Split-Path (Get-Command g++).Source)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/SHA256SUMS.txt
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "坦克大战 $GITHUB_REF_NAME · 棱镜激光" --notes "Windows x64 下载 EXE 双击即玩，或完整解压 ZIP 运行。狂宴炮组升级为双发、四发、反射激光，新增场地补给与地狱雷击。操作说明见仓库 docs/PLAY.md。" *.exe *.zip SHA256SUMS.txt

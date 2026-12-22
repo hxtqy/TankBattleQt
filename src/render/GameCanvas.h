@@ -56,6 +56,8 @@ private:
     bool mazeCacheCurrent() const;
     void rebuildMazeCache();
     QPointF worldToScreen(const tank::core::Vec2 &point) const;
+    void drawFieldEffects(QPainter &p) const;
+    void drawFeedback(QPainter &p) const;
     void drawTank(QPainter &painter, const tank::core::Tank &tank) const;
     void drawBullet(QPainter &painter, const tank::core::Bullet &bullet) const;
     void drawExplosions(QPainter &painter) const;
@@ -83,7 +85,14 @@ private:
         tank::core::Vec2 point;
         double life;
     };
+    struct Notice {
+        tank::core::Vec2 point;
+        QString text;
+        QColor color;
+        double life = 1;
+    };
     struct Effects {
+        std::vector<Notice> notices;
         std::vector<Scorch> scars;
         double recoil[2]{};
         double shake = 0;
