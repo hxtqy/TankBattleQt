@@ -635,6 +635,14 @@ void testFiringIntoWallBackfires()
 
     PlayerInput fire;
     fire.fire = true;
+    // A trigger with no free bullet slot must not even test for backfire.
+    p1.activeBullets = cfg.maxActiveBullets;
+    world.step(0.05, fire, PlayerInput{});
+    assert(p1.alive && p1.hp == 1);
+    assert(p1.fireCooldownSec == 0.0);
+    assert(world.explosions().empty() && world.bullets().empty());
+    p1.activeBullets = 0;
+
     world.step(0.05, fire, PlayerInput{});
 
     assert(p1.hp == 0);

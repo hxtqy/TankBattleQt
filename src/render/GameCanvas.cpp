@@ -682,6 +682,11 @@ void GameCanvas::focusOutEvent(QFocusEvent *event)
     heldKeys_.clear();
     mouseLeftDown_ = false;
     accumulatorSeconds_ = 0.0;
+    if (isVisible() && !world_.paused() && !world_.hasPendingDraft()
+        && world_.roundOutcome() == core::RoundOutcome::None) {
+        world_.togglePause();
+        updateOverlayCards();
+    }
     update();
     QWidget::focusOutEvent(event);
 }
@@ -702,7 +707,7 @@ void GameCanvas::onFrameTick()
 
     const double simulationDt = std::clamp(rawDt, 0.0, core::MaxFrameDtSeconds);
     const bool drafting = draftCard_ && draftCard_->isVisible();
-    if (world_.paused() || drafting || world_.hasPendingDraft()
+    if (!isVisible() || world_.paused() || drafting || world_.hasPendingDraft()
         || world_.roundOutcome() != core::RoundOutcome::None) {
         accumulatorSeconds_ = 0.0;
     } else {
@@ -928,6 +933,7 @@ void GameCanvas::chooseDraftCard(int index)
         setFocus(Qt::OtherFocusReason);
         return;
     }
+    fx_ = {};
     hideDraftOverlay();
     updateOverlayCards();
     update();
@@ -949,6 +955,7 @@ void GameCanvas::skipPendingDraft()
         setFocus(Qt::OtherFocusReason);
         return;
     }
+    fx_ = {};
     hideDraftOverlay();
     updateOverlayCards();
     update();

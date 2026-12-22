@@ -191,6 +191,10 @@ void GameWorld::tryFire(Tank &tank, const PlayerInput &input)
     const int ammoCap = config_.maxActiveBullets + mod.bonusMaxBullets;
     const int bounceLimit = config_.bulletMaxBounces + mod.bonusMaxBounces;
 
+    // No shot means no backfire. Each barrel still checks the remaining slots.
+    if (tank.activeBullets >= ammoCap) {
+        return;
+    }
     Vec2 muzzleHit;
     if (Bullet::isMuzzleBlocked(tank, config_, maze_.walls(), &muzzleHit)) {
         // Barrel is pressed into a wall: the shot backfires instead of
